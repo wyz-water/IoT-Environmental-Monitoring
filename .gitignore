@@ -221,3 +221,68 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ==================================================
+# IoT Environmental Monitoring - Project Rules
+# ==================================================
+
+# Local configuration and credentials
+config.local.yaml
+config.local.json
+.env.*
+!.env.example
+broker/passwords
+broker/certs/
+*.key
+
+# SQLite databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Runtime data and logs
+/runtime/
+/logs/
+/output/
+/exports/
+
+# Original course datasets
+/data/raw/
+/data/processed/
+*.rar
+
+# Trained model artifacts
+/models/checkpoints/
+*.pkl
+*.joblib
+
+# Executable files
+*.exe
+*.msi
+
+# Keep project-specific PyInstaller build specifications
+!*.spec
+
+# Private course submission materials
+/Readme.txt
+/private/
+/submission/
+
+# IDE settings
+.vscode/
+.idea/
+
+# Temporary Office files
+~$*.docx
+~$*.xlsx
+~$*.pptx
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
