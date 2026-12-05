@@ -59,3 +59,5 @@ broker/certs/
 Thumbs.db
 desktop.ini
 ~$*
+# Local version backups
+backup_v040/
