@@ -1,0 +1,7 @@
+{
+  "broker_host": "127.0.0.1",
+  "broker_port": 1883,
+  "qos": 1,
+  "publish_interval_seconds": 1.0,
+  "database_path": "runtime/environment.sqlite3"
+}
