@@ -1,211 +1,95 @@
+"""v0.8 real-time monitoring with a bounded, thread-safe cache."""
+import numpy as np
+from PySide6.QtGui import QTextCursor
+from PySide6.QtWidgets import QHBoxLayout, QComboBox, QPlainTextEdit
 
-from collections import deque
-from datetime import datetime
-
-import pyqtgraph as pg
-
-from PySide6.QtWidgets import (
-    QLabel,
-    QPlainTextEdit,
-    QHBoxLayout,
-)
-
-from common.gui_v04 import (
-    Window,
-    run,
-    COLORS,
-    NAMES,
-    UNITS,
-    pressure_to_hpa,
-)
+from common.gui_v08 import Window, run, button, text_label, StatCard, panel
+from common.runtime_v08 import RecentBuffer, METRICS, NAMES, UNITS, COLORS, epoch_seconds
+from common.plot_math_v08 import trace
+from common.plot_v08 import PlotPanel
 
 
 class Subscriber(Window):
-
     def __init__(self):
-        super().__init__("环境监测 · 实时监测中心")
-
-        # MQTT connection
-        self.connect_button.clicked.connect(
-            lambda: self.connect_mqtt(True)
-        )
-
-        self.events.message.connect(self.update_record)
-
-        # Store recent data
-        self.series = {
-            metric: deque(maxlen=500)
-            for metric in COLORS
-        }
-
-        self.labels = {}
-        self.curves = {}
-
-        # --------------------------------------------------
-        # 1. Environmental indicator cards
-        # --------------------------------------------------
-
+        super().__init__("实时监测中心", "02  /  SUBSCRIBER",
+                         "独立订阅 · 最近观测值与时间序列 · 源数据时钟")
+        self.buffer = RecentBuffer(capacity=2000)
+        self.last_revision = -1
+        self.force_redraw = True
+        self.connect_button.clicked.connect(lambda:self.connect_mqtt(True,self.buffer.receive))
         cards = QHBoxLayout()
-
-        for metric, color in COLORS.items():
-
-            label = QLabel(
-                NAMES[metric] + "  — " + UNITS[metric]
-            )
-
-            label.setStyleSheet(
-                f"background:white;"
-                f"color:{color};"
-                "padding:16px;"
-                "font-size:20px;"
-                "font-weight:bold;"
-            )
-
-            self.labels[metric] = label
-            cards.addWidget(label)
-
+        self.value_cards = {}
+        self.plot_panels = {}
+        for m in METRICS:
+            item = StatCard(f"{NAMES[m]}  /  {UNITS[m]}", "—", "尚无观测", COLORS[m])
+            cards.addWidget(item,1)
+            self.value_cards[m] = item
         self.body.addLayout(cards)
 
-        # --------------------------------------------------
-        # 2. Real-time monitoring charts
-        # --------------------------------------------------
+        box, content = panel()
+        row = QHBoxLayout()
+        self.counter_label = text_label("接收 0 · 缺失 0 · 缓存内重复 0","subtitle")
+        row.addWidget(self.counter_label,1)
+        row.addWidget(text_label("每参数显示"))
+        self.limit_combo = QComboBox()
+        for n in (200,500,1000,2000):
+            self.limit_combo.addItem(f"{n:,} 点",n)
+        self.limit_combo.setCurrentIndex(1)
+        self.limit_combo.currentIndexChanged.connect(self.change_limit)
+        row.addWidget(self.limit_combo)
+        self.clear_button = button("清空显示","secondary")
+        self.clear_button.clicked.connect(self.clear_view)
+        row.addWidget(self.clear_button)
+        content.addLayout(row)
+        for m in METRICS:
+            chart = PlotPanel(f"{m.title()} ({UNITS[m]})",True)
+            chart.canvas.setMinimumHeight(122)
+            self.plot_panels[m] = chart
+            content.addWidget(chart,1)
+        self.body.addWidget(box,1)
+        self.log_box = QPlainTextEdit()
+        self.log_box.setReadOnly(True)
+        self.log_box.setMaximumHeight(95)
+        self.body.addWidget(self.log_box)
 
-        for metric, color in COLORS.items():
+    def change_limit(self):
+        self.force_redraw = True
 
-            plot = pg.PlotWidget(
-                background="w",
-                axisItems={
-                    "bottom": pg.DateAxisItem(utcOffset=0)
-                }
-            )
+    def clear_view(self):
+        self.buffer.clear()
+        self.force_redraw = True
+        for chart in self.plot_panels.values():
+            chart.canvas.reset_view()
+        self.refresh_view()
 
-            # Important:
-            # Disable automatic SI prefix conversion.
-            # Otherwise pressure values around 1000 hPa
-            # may be displayed as 1.000 kPa.
-
-            left_axis = plot.getAxis("left")
-            left_axis.enableAutoSIPrefix(False)
-
-            # Set axis title and original measurement unit
-            plot.setLabel(
-                "left",
-                NAMES[metric],
-                units=UNITS[metric]
-            )
-
-            plot.showGrid(
-                x=True,
-                y=True,
-                alpha=0.2
-            )
-
-            # Create curve
-            self.curves[metric] = plot.plot(
-                pen=pg.mkPen(color, width=2),
-                connect="finite"
-            )
-
-            self.body.addWidget(plot, 1)
-
-        # --------------------------------------------------
-        # 3. Real-time message log
-        # --------------------------------------------------
-
-        self.log = QPlainTextEdit()
-
-        self.log.setReadOnly(True)
-
-        self.log.document().setMaximumBlockCount(200)
-
-        self.log.setMaximumHeight(110)
-
-        self.body.addWidget(self.log)
-
-    # ------------------------------------------------------
-    # 4. Process incoming MQTT messages
-    # ------------------------------------------------------
-
-    def update_record(self, record):
-
-        metric = record["metric"]
-
-        raw_value = record["value"]
-
-        # Convert pressure to hPa for display.
-        # Temperature and humidity remain unchanged.
-
-        if metric == "pressure":
-            value = pressure_to_hpa(raw_value)
-        else:
-            value = raw_value
-
-        # Update indicator card
-
-        if value is None:
-            shown_value = "缺失"
-        else:
-            shown_value = f"{value:g} {UNITS[metric]}"
-
-        self.labels[metric].setText(
-            NAMES[metric] + "  " + shown_value
+    def refresh_view(self):
+        snapshot = self.buffer.snapshot(-1 if self.force_redraw else self.last_revision)
+        if snapshot is None:
+            return
+        reset = self.force_redraw
+        self.force_redraw = False
+        self.last_revision = snapshot["revision"]
+        self.counter_label.setText(
+            f"接收 {snapshot['total']:,}  ·  缺失 {snapshot['missing']:,}  ·  "
+            f"缓存内重复 {snapshot['duplicates']:,}  ·  源时间"
         )
+        n = int(self.limit_combo.currentData())
+        for m in METRICS:
+            pairs = snapshot["series"][m][-n:]
+            if pairs:
+                stamp,val = pairs[-1]
+                shown = "缺失" if val is None else f"{val:g} {UNITS[m]}"
+                self.value_cards[m].update_value(shown,stamp.replace("T"," "))
+            else:
+                self.value_cards[m].update_value("—","尚无观测")
+            x = [epoch_seconds(stamp) for stamp,_ in pairs]
+            y = [np.nan if val is None else val for _,val in pairs]
+            self.plot_panels[m].set_traces([trace(m.title(),x,y,COLORS[m])],reset)
+        self.log_box.setPlainText("\n".join(snapshot["logs"]))
+        cursor = self.log_box.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        self.log_box.setTextCursor(cursor)
 
-        # Convert observation time to Unix timestamp
-
-        observed = datetime.fromisoformat(
-            record["observed_at"]
-        )
-
-        timestamp = (
-            observed - datetime(1970, 1, 1)
-        ).total_seconds()
-
-        # Prepare chart value
-
-        if value is None:
-            plotted = float("nan")
-        else:
-            plotted = float(value)
-
-        # Save recent observations
-
-        self.series[metric].append(
-            (timestamp, plotted)
-        )
-
-        # Sort observations by timestamp
-
-        points = sorted(
-            self.series[metric]
-        )
-
-        x_values = [
-            point[0] for point in points
-        ]
-
-        y_values = [
-            point[1] for point in points
-        ]
-
-        # Update real-time curve
-
-        self.curves[metric].setData(
-            x_values,
-            y_values
-        )
-
-        # Append message log
-
-        self.log.appendPlainText(
-            f'{record["observed_at"]} '
-            f'{metric} {shown_value}'
-        )
-
-
-# ----------------------------------------------------------
-# 5. Application entry point
-# ----------------------------------------------------------
 
 if __name__ == "__main__":
-    run(Subscriber)
+    raise SystemExit(run(Subscriber))

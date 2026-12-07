@@ -21,7 +21,7 @@ def main():
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
     from common.gui_v04 import STYLE
-    from analysis.gui import Analysis
+    from analysis.gui_v073 import Analysis
     from tests.test_analysis_v07 import make_db
 
     previous = Path.cwd()

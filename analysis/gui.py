@@ -1,431 +1,435 @@
-"""v0.7.3 analysis centre: static Agg charts and main-thread Qt operations."""
-import sqlite3
+"""v0.8 history analysis: database snapshots, background jobs, interactive charts."""
+from contextlib import closing
 from pathlib import Path
+import sqlite3
 
 import numpy as np
 import pandas as pd
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QColor, QBrush, QPixmap, QStandardItem, QStandardItemModel
+from PySide6.QtCore import QDate, QTimer, Qt
+from PySide6.QtGui import QColor, QBrush
 from PySide6.QtWidgets import (
-    QWidget, QLabel, QPushButton, QLineEdit, QComboBox, QTabWidget,
-    QHBoxLayout, QVBoxLayout, QGridLayout, QTableView, QHeaderView,
-    QAbstractItemView, QScrollArea, QFrame,
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QTabWidget, QComboBox,
+    QDateEdit, QCheckBox, QScrollArea, QHeaderView,
 )
 
-from common.gui_v04 import Window, run
+from common.gui_v08 import Window, run, button, text_label, StatCard, panel, table_view, fill_table
+from common.runtime_v08 import METRICS, NAMES, UNITS, COLORS
+from common.plot_v08 import PlotPanel
+from common.plot_math_v08 import trace
 from common.storage import initialize, store
-from analysis.v07_data import (
-    METRICS, NAMES, UNITS, snapshot, hourly, history_bundle, correlation_bundle,
-)
+from analysis.v07_data import snapshot, history_bundle, correlation_bundle, hourly
 from models.forecast_v07 import BASELINES, DEFAULT_SPLITS, experiment, one_step_experiment
-from analysis.v07_charts import history_png, scatter_png, forecast_png, horizon_png
+
+MODEL_COLORS = {
+    "actual": "#253954", "Persistence": "#D49129", "SeasonalNaive_24h": "#8A79B7",
+    "LinearAR": "#16877B", "RidgeAR": "#16877B", "RidgeARClock": "#16877B",
+}
 
 
-def label(text):
-    widget = QLabel(text)
-    widget.setWordWrap(True)
-    return widget
-
-
-def page(tabs, name):
-    widget = QWidget()
-    layout = QVBoxLayout(widget)
-    tabs.addTab(widget, name)
+def page(tabs, title):
+    w = QWidget()
+    layout = QVBoxLayout(w)
+    layout.setContentsMargins(10,10,10,10)
+    layout.setSpacing(7)
+    tabs.addTab(w,title)
     return layout
 
 
-def table_widget():
-    t = QTableView()
-    model = QStandardItemModel(t)
-    t.setModel(model)
-    t.data_model = model
-    t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-    t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-    t.setAlternatingRowColors(True)
-    t.verticalHeader().setVisible(False)
-    t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-    t.horizontalHeader().setStretchLastSection(True)
-    return t
-
-
-def format_cell(value):
-    if pd.isna(value):
-        return "—"
-    if isinstance(value, (float, np.floating)):
-        return f"{value:.4f}"
-    if isinstance(value, pd.Timestamp):
-        return value.strftime("%Y-%m-%d %H:%M:%S")
-    return str(value)
-
-
-def display_table(table, frame, headers=None):
-    model = table.data_model
-    model.clear()
-    model.setColumnCount(len(frame.columns))
-    model.setHorizontalHeaderLabels(headers or list(map(str, frame.columns)))
-    for row in frame.itertuples(index=False, name=None):
-        model.appendRow([QStandardItem(format_cell(val)) for val in row])
-
-
-def chart_widget():
-    """A regular QLabel inside a scroll area, not a QGraphicsScene."""
+def scrolling(parent_layout):
     area = QScrollArea()
-    area.setWidgetResizable(False)
-    area.setFrameShape(QFrame.Shape.NoFrame)
-    area.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    area.setMinimumHeight(140)
-    image = QLabel("尚未生成图表")
-    image.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    image.setStyleSheet("background:white;")
-    image.setFixedSize(460, 130)
-    area.setWidget(image)
-    area.chart_label = image
-    return area
+    area.setWidgetResizable(True)
+    content = QWidget()
+    inner = QVBoxLayout(content)
+    inner.setContentsMargins(0,0,0,0)
+    inner.setSpacing(8)
+    area.setWidget(content)
+    parent_layout.addWidget(area,1)
+    return inner
 
 
-def set_chart(area, data):
-    pixmap = QPixmap()
-    if not pixmap.loadFromData(data):
-        raise ValueError("无法加载生成的 PNG 图表")
-    area.chart_label.setPixmap(pixmap)
-    area.chart_label.setFixedSize(pixmap.size())
+def date_input(value):
+    edit = QDateEdit(QDate.fromString(value,"yyyy-MM-dd"))
+    edit.setDisplayFormat("yyyy-MM-dd")
+    edit.setCalendarPopup(True)
+    edit.setMinimumDate(QDate(1900,1,1))
+    edit.setMaximumDate(QDate(2100,12,31))
+    return edit
+
+
+def date_text(edit):
+    return edit.date().toString("yyyy-MM-dd")
+
+
+def value_text(v):
+    if pd.isna(v):
+        return "—"
+    if isinstance(v,(float,np.floating)):
+        return f"{v:.4f}"
+    if isinstance(v,pd.Timestamp):
+        return v.strftime("%Y-%m-%d %H:%M:%S")
+    return str(v)
+
+
+def frame_table(table, df, headers=None, widths=None):
+    fill_table(table, headers or list(map(str,df.columns)),
+               ([value_text(v) for v in row] for row in df.itertuples(index=False,name=None)), widths)
+
+
+def dates_to_x(times):
+    return np.asarray((pd.DatetimeIndex(times)-pd.Timestamp("1970-01-01")).total_seconds(),dtype=float)
+
+
+def forecast_traces(frame, names, interval=False):
+    if frame.empty:
+        return []
+    chart = frame.set_index("observed_at").sort_index().asfreq("h")
+    x = dates_to_x(chart.index)
+    result = []
+    if interval:
+        result.append(trace("Empirical interval",x,chart.lower,"#16877B","band",chart.upper))
+    if "actual" in chart:
+        result.append(trace("Observed",x,chart.actual,MODEL_COLORS["actual"]))
+    for name in names:
+        result.append(trace(name,x,chart[name],MODEL_COLORS.get(name,"#16877B")))
+    return result
 
 
 class Analysis(Window):
     def __init__(self):
-        super().__init__("环境监测 · 历史分析中心 v0.7.3")
-        self.resize(1260, 860)
-        self.db = Path("runtime/observations.db")
-        self.db.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self.db)
-        try:
+        super().__init__("历史分析中心", "03  /  ANALYSIS",
+                         "SQLite 历史观测 · 统计与相关性 · 温度时间序列预测")
+        self.resize(1300,880)
+        self.db = Path("runtime/observations.db").resolve()
+        self.db.parent.mkdir(parents=True,exist_ok=True)
+        with closing(sqlite3.connect(self.db)) as conn:
             initialize(conn)
-        finally:
-            conn.close()
-
-        self.connect_button.clicked.connect(lambda: self.connect_mqtt(True, self.persist))
-        self.busy = False
         self.history_data = None
         self.forecast_data = None
-
-        self.count = label(f"数据库：{self.db}")
-        self.body.addWidget(self.count)
-        self.operation = label("就绪 · 历史分析及预测可离线运行，无需启动 Broker。")
+        self.initial_dates_set = False
+        self.connect_button.clicked.connect(lambda:self.connect_mqtt(True,self.persist))
+        cards = QHBoxLayout()
+        self.record_card = StatCard("数据库记录","—","SQLite · 本地持久化")
+        self.quality_card = StatCard("筛选范围有效率","—","有效 / 全部记录","#16877B")
+        self.period_card = StatCard("观测时间范围","—","源时钟 · 时区未知")
+        self.period_card.value_label.setStyleSheet("font-size:17px;")
+        for card in (self.record_card,self.quality_card,self.period_card):
+            cards.addWidget(card,1)
+        self.body.addLayout(cards)
+        self.operation = text_label("离线分析可用；连接 Broker 后可独立接收并持久化。","subtitle",True)
         self.body.addWidget(self.operation)
         self.tabs = QTabWidget()
-        self.body.addWidget(self.tabs, 1)
+        self.body.addWidget(self.tabs,1)
         self.build_history()
         self.build_correlation()
         self.build_forecast()
-        # Let the real window enter its event loop before the initial query.
         self.initial_query = QTimer(self)
         self.initial_query.setSingleShot(True)
         self.initial_query.timeout.connect(self.query)
         self.initial_query.start(120)
 
-    def persist(self, record):
-        conn = sqlite3.connect(self.db, timeout=10)
-        try:
-            store(conn, record)
-        finally:
-            conn.close()
+    def persist(self, row):
+        # Runs in the Paho thread. Never touches QWidget or its signals.
+        with closing(sqlite3.connect(self.db,timeout=10)) as conn:
+            return store(conn,row)
 
     def build_history(self):
-        layout = page(self.tabs, "历史查询")
-        filters = QHBoxLayout()
-        self.start = QLineEdit()
-        self.end = QLineEdit()
-        self.start.setPlaceholderText("YYYY-MM-DD（不限）")
-        self.end.setPlaceholderText("YYYY-MM-DD（不限）")
-        # QMainWindow inherits QPaintDevice.metric(); never shadow this
-        # virtual method with an application-level widget attribute.
+        layout = page(self.tabs,"历史查询")
+        row = QHBoxLayout()
+        self.use_start = QCheckBox("开始")
+        self.use_end = QCheckBox("结束（含）")
+        self.start_date = date_input("2014-02-13")
+        self.end_date = date_input("2014-06-08")
+        self.start_date.setEnabled(False)
+        self.end_date.setEnabled(False)
+        self.use_start.toggled.connect(self.start_date.setEnabled)
+        self.use_end.toggled.connect(self.end_date.setEnabled)
+        # QPaintDevice.metric() is a virtual method: use a distinct name.
         self.metric_combo = QComboBox()
-        self.metric_combo.addItem("全部参数", "all")
+        self.metric_combo.addItem("全部参数","all")
         for m in METRICS:
-            self.metric_combo.addItem(f"{NAMES[m]} ({UNITS[m]})", m)
-        self.refresh = QPushButton("查询 / 刷新")
-        self.refresh.clicked.connect(self.query)
-        self.export_history_button = QPushButton("导出历史与相关性")
-        self.export_history_button.clicked.connect(self.save_history)
-        for w in [QLabel("开始日期"), self.start, QLabel("结束日期（含）"), self.end,
-                  self.metric_combo, self.refresh, self.export_history_button]:
-            filters.addWidget(w)
-        layout.addLayout(filters)
-        self.history_note = label("按原始观测时间筛选；小时曲线使用有效观测均值，缺失小时保留断点。")
+            self.metric_combo.addItem(NAMES[m],m)
+        self.query_button = button("查询 / 刷新")
+        self.query_button.clicked.connect(self.query)
+        self.history_export = button("导出","secondary")
+        self.history_export.clicked.connect(self.export_history_data)
+        for widget in (self.use_start,self.start_date,self.use_end,self.end_date,
+                       self.metric_combo,self.query_button,self.history_export):
+            row.addWidget(widget)
+        layout.addLayout(row)
+        self.history_note = text_label("未勾选日期表示不限。","subtitle",True)
         layout.addWidget(self.history_note)
         tabs = QTabWidget()
-        layout.addWidget(tabs, 1)
-        tables = page(tabs, "统计与观测记录")
-        self.stats = table_widget()
-        self.stats.setMinimumHeight(150)
-        tables.addWidget(QLabel("筛选范围内描述性统计"))
-        tables.addWidget(self.stats, 1)
-        tables.addWidget(QLabel("最近 500 条记录（导出包含全部筛选结果）"))
-        self.records = table_widget()
-        tables.addWidget(self.records, 3)
         self.history_tabs = tabs
-        trends = page(tabs, "小时均值趋势")
-        self.history_chart = chart_widget()
-        trends.addWidget(self.history_chart, 1)
+        layout.addWidget(tabs,1)
+        tables = page(tabs,"统计与观测")
+        tables.addWidget(text_label("描述性统计","section"))
+        self.stats = table_view()
+        self.stats.setMinimumHeight(140)
+        self.stats.setMaximumHeight(175)
+        tables.addWidget(self.stats)
+        tables.addWidget(text_label("最近 500 条 · 导出包含全部筛选记录","section"))
+        self.records = table_view()
+        tables.addWidget(self.records,1)
+        trend = scrolling(page(tabs,"小时均值趋势"))
+        self.history_plots = {}
+        for m in METRICS:
+            plot = PlotPanel(f"{m.title()} ({UNITS[m]})",True)
+            plot.canvas.setMinimumHeight(165)
+            self.history_plots[m] = plot
+            trend.addWidget(plot,1)
 
     def build_correlation(self):
-        layout = page(self.tabs, "参数相关性")
-        self.corr_note = label("与历史查询使用同一日期范围，但固定分析全部三个参数。")
+        layout = page(self.tabs,"参数相关性")
+        self.corr_note = text_label("使用历史查询的日期范围，固定分析全部三个参数。","subtitle",True)
         layout.addWidget(self.corr_note)
-        self.corr_table = table_widget()
-        self.corr_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.corr_table.setMaximumHeight(182)
-        self.corr_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.corr_table = table_view()
+        self.corr_table.setMinimumHeight(135)
+        self.corr_table.setMaximumHeight(155)
         layout.addWidget(self.corr_table)
-        controls = QHBoxLayout()
-        self.x_metric, self.y_metric = QComboBox(), QComboBox()
-        for combo in (self.x_metric, self.y_metric):
+        row = QHBoxLayout()
+        self.x_metric = QComboBox()
+        self.y_metric = QComboBox()
+        for combo in (self.x_metric,self.y_metric):
             for m in METRICS:
-                combo.addItem(NAMES[m], m)
+                combo.addItem(NAMES[m],m)
         self.y_metric.setCurrentIndex(1)
         self.x_metric.currentIndexChanged.connect(self.draw_scatter)
         self.y_metric.currentIndexChanged.connect(self.draw_scatter)
-        controls.addWidget(QLabel("横轴"))
-        controls.addWidget(self.x_metric)
-        controls.addWidget(QLabel("纵轴"))
-        controls.addWidget(self.y_metric)
-        controls.addStretch()
-        layout.addLayout(controls)
-        self.scatter = chart_widget()
-        layout.addWidget(self.scatter, 1)
-        layout.addWidget(label("Pearson 系数基于三参数同时间戳的完整案例；未控制日周期、季节性等因素，不代表因果关系。"))
+        for w in (text_label("横轴"),self.x_metric,text_label("纵轴"),self.y_metric):
+            row.addWidget(w)
+        row.addStretch()
+        layout.addLayout(row)
+        self.scatter_plot = PlotPanel("Complete-case Pearson scatter")
+        layout.addWidget(self.scatter_plot,1)
+        layout.addWidget(text_label("Pearson 系数衡量同时间戳完整案例的线性关联；未控制日周期和季节性，不代表因果关系。","subtitle",True))
 
     def build_forecast(self):
-        layout = page(self.tabs, "温度预测")
+        layout = page(self.tabs,"温度预测")
         grid = QGridLayout()
         self.splits = []
-        for i, (name, date) in enumerate(zip(
-            ("验证起点", "校准起点", "测试起点", "测试结束（不含）"), DEFAULT_SPLITS
-        )):
-            edit = QLineEdit(date)
+        for i,(name,date) in enumerate(zip(("验证起点","校准起点","测试起点","测试结束（不含）"),DEFAULT_SPLITS)):
+            edit = date_input(date)
             self.splits.append(edit)
-            grid.addWidget(QLabel(name), 0, i)
-            grid.addWidget(edit, 1, i)
-        self.run_button = QPushButton("运行预测实验")
+            grid.addWidget(text_label(name,"cardDetail"),0,i)
+            grid.addWidget(edit,1,i)
+        self.run_button = button("运行预测实验")
         self.run_button.clicked.connect(self.run_forecast)
-        self.export_forecast_button = QPushButton("导出预测报告")
-        self.export_forecast_button.clicked.connect(self.save_forecast)
-        self.export_forecast_button.setEnabled(False)
-        grid.addWidget(self.run_button, 1, 4)
-        grid.addWidget(self.export_forecast_button, 1, 5)
+        self.forecast_export = button("导出报告","secondary")
+        self.forecast_export.clicked.connect(self.export_forecast_data)
+        grid.addWidget(self.run_button,1,4)
+        grid.addWidget(self.forecast_export,1,5)
         layout.addLayout(grid)
-        self.forecast_note = label(
-            "默认使用课程数据时间范围；预测独立于历史查询日期筛选。"
-            "每日在固定起点预测24小时，日内不使用真实温度；另保留 v0.5 单步结果用于对照。"
-        )
+        self.forecast_note = text_label("预测使用数据库完整快照，独立于历史筛选。滚动单步与每日固定起点 24 小时分别评价。","subtitle",True)
         layout.addWidget(self.forecast_note)
         tabs = QTabWidget()
-        layout.addWidget(tabs, 1)
-
         self.forecast_tabs = tabs
-        comparison = page(tabs, "模型评价")
-        comparison.addWidget(QLabel("验证期：候选模型选择（固定起点 24 小时）"))
-        self.val_table = table_widget()
-        comparison.addWidget(self.val_table, 2)
-        comparison.addWidget(QLabel("测试期：冻结模型与两个基准（固定起点 24 小时）"))
-        self.test_table = table_widget()
-        comparison.addWidget(self.test_table, 2)
-        self.interval_note = label("预测区间：尚未计算")
+        layout.addWidget(tabs,1)
+        comparison = page(tabs,"模型评价")
+        row = QHBoxLayout()
+        self.model_card = StatCard("验证期选定模型","—","候选模型按 MAE 选择")
+        self.mae_card = StatCard("24 小时测试 MAE","—","单位 °C")
+        self.coverage_card = StatCard("经验区间覆盖率","—","名义覆盖率 90%")
+        for card in (self.model_card,self.mae_card,self.coverage_card):
+            row.addWidget(card,1)
+        comparison.addLayout(row)
+        comparison.addWidget(text_label("验证期模型比较","section"))
+        self.val_table = table_view()
+        comparison.addWidget(self.val_table,2)
+        comparison.addWidget(text_label("测试期固定模型与基准","section"))
+        self.test_table = table_view()
+        comparison.addWidget(self.test_table,1)
+        self.interval_note = text_label("预测区间尚未计算。","subtitle",True)
         comparison.addWidget(self.interval_note)
-
-        single = page(tabs, "滚动单步（v0.5 对照）")
-        self.single_table = table_widget()
-        self.single_table.setMaximumHeight(170)
+        single = page(tabs,"滚动单步")
+        self.single_table = table_view()
+        self.single_table.setMaximumHeight(150)
         single.addWidget(self.single_table)
-        self.single_plot = chart_widget()
-        single.addWidget(self.single_plot, 1)
-        single.addWidget(label("每小时使用此前已观测的数据，不能与固定起点24小时结果直接比较。"))
-
-        multi = page(tabs, "24 小时测试")
-        self.multi_plot = chart_widget()
-        multi.addWidget(self.multi_plot, 1)
-        self.horizon_plot = chart_widget()
-        multi.addWidget(self.horizon_plot, 1)
-
-        future = page(tabs, "下一时段 24 小时")
-        self.future_note = label("预测以数据库最后一个小时结束为起点；不代表当前自然日期的天气预报。")
+        self.single_plot = PlotPanel("Rolling one-hour forecasts (°C)",True)
+        single.addWidget(self.single_plot,1)
+        single.addWidget(text_label("单步预测可以使用此前已取得的真实观测，不与固定起点24小时指标直接比较。","subtitle",True))
+        multi = scrolling(page(tabs,"24 小时测试"))
+        self.multi_plot = PlotPanel("Fixed-origin 24-hour forecasts (°C)",True)
+        self.multi_plot.canvas.setMinimumHeight(215)
+        multi.addWidget(self.multi_plot,2)
+        self.horizon_plot = PlotPanel("MAE by forecast horizon (°C)",False,"Forecast horizon (hours)")
+        self.horizon_plot.canvas.setMinimumHeight(175)
+        multi.addWidget(self.horizon_plot,1)
+        future = page(tabs,"下一时段")
+        self.future_note = text_label("历史数据结束后的24小时推演，不代表当前日期天气预报。","subtitle",True)
         future.addWidget(self.future_note)
-        self.future_plot = chart_widget()
-        future.addWidget(self.future_plot, 2)
-        self.future_table = table_widget()
-        future.addWidget(self.future_table, 1)
+        self.future_plot = PlotPanel("Next 24 hours (°C)",True)
+        future.addWidget(self.future_plot,2)
+        self.future_table = table_view()
+        future.addWidget(self.future_table,1)
 
-    def set_busy(self, busy):
-        self.busy = busy
-        self.refresh.setEnabled(not busy)
-        self.run_button.setEnabled(not busy)
-        self.export_history_button.setEnabled(not busy and self.history_data is not None)
-        self.export_forecast_button.setEnabled(not busy and self.forecast_data is not None)
-        for control in (self.start, self.end, self.metric_combo, *self.splits):
-            control.setEnabled(not busy)
-
-    def start_job(self, kind, function):
-        # All analysis actions are synchronous on the GUI thread.  No Qt
-        # wrappers or data payloads are passed to/from an analysis worker.
-        if self.busy:
-            return
-        self.set_busy(True)
-        self.operation.setText("正在处理数据库快照与图表…")
-        try:
-            self.job_done(kind, function())
-        except Exception as exc:
-            self.job_failed(kind, str(exc))
+    def refresh_view(self):
+        busy = self.pending_job is not None
+        for widget in (self.query_button,self.run_button,self.use_start,self.use_end,self.metric_combo,*self.splits):
+            widget.setEnabled(not busy)
+        self.start_date.setEnabled(not busy and self.use_start.isChecked())
+        self.end_date.setEnabled(not busy and self.use_end.isChecked())
+        self.history_export.setEnabled(not busy and self.history_data is not None)
+        self.forecast_export.setEnabled(not busy and self.forecast_data is not None)
 
     def query(self):
-        start, end, metric = self.start.text().strip(), self.end.text().strip(), self.metric_combo.currentData()
+        if self.pending_job is not None:
+            return
+        start = date_text(self.start_date) if self.use_start.isChecked() else ""
+        end = date_text(self.end_date) if self.use_end.isChecked() else ""
+        selected = self.metric_combo.currentData()
+        db = self.db
         def task():
-            frame = snapshot(self.db)
-            return history_bundle(frame, start, end, metric), correlation_bundle(frame, start, end), (start, end, metric)
-        self.start_job("history", task)
+            data = snapshot(db)
+            bounds = None if data.empty else (data.observed_at.min(),data.observed_at.max())
+            return history_bundle(data,start,end,selected),correlation_bundle(data,start,end),(start,end,selected),bounds
+        if self.start_task("history",task):
+            self.operation.setText("正在读取数据库快照…")
+            self.refresh_view()
 
     def run_forecast(self):
-        splits = tuple(e.text().strip() for e in self.splits)
+        if self.pending_job is not None:
+            return
+        splits = tuple(date_text(x) for x in self.splits)
+        db = self.db
         def task():
-            frame = snapshot(self.db)
-            if frame.empty:
-                raise ValueError("数据库无记录，请先完成数据回放")
-            t = hourly(frame)["temperature"]
-            return experiment(t, splits), one_step_experiment(t, splits)
-        self.start_job("forecast", task)
+            data = snapshot(db)
+            if data.empty:
+                raise ValueError("数据库为空，请先完成数据回放")
+            series = hourly(data)["temperature"]
+            return experiment(series,splits),one_step_experiment(series,splits)
+        if self.start_task("forecast",task):
+            self.operation.setText("后台正在进行模型验证、校准及测试…")
+            self.refresh_view()
 
-    def save_history(self):
+    def export_history_data(self):
         if self.history_data is None:
             return
-        history, corr, _ = self.history_data
+        hist,corr,_,_ = self.history_data
         def task():
-            from analysis.v07_export import export_history, export_correlation
-            out = Path("results/analysis_v07")
-            export_history(history, out/"history")
-            export_correlation(corr, out/"correlation")
+            from analysis.v07_export import export_history,export_correlation
+            out = Path("results/analysis_v08")
+            export_history(hist,out/"history")
+            export_correlation(corr,out/"correlation")
             return str(out.resolve())
-        self.start_job("export", task)
+        if self.start_task("export",task):
+            self.operation.setText("后台正在导出历史与相关性结果…")
+            self.refresh_view()
 
-    def save_forecast(self):
+    def export_forecast_data(self):
         if self.forecast_data is None:
             return
-        result, single = self.forecast_data
+        result,single = self.forecast_data
         def task():
             from analysis.v07_export import export_forecast
-            return str(export_forecast(result, single, "results/analysis_v07/forecast").resolve())
-        self.start_job("export", task)
+            return str(export_forecast(result,single,"results/analysis_v08/forecast").resolve())
+        if self.start_task("export",task):
+            self.operation.setText("后台正在导出预测报告…")
+            self.refresh_view()
 
-    def job_done(self, kind, data):
-        try:
-            if kind == "history":
-                self.show_history(*data)
-                self.history_data = data
-                self.operation.setText("历史查询完成 · 图表与统计已刷新。")
-            elif kind == "forecast":
-                self.show_forecast(*data)
-                self.forecast_data = data
-                self.operation.setText("预测完成 · 结果仅基于本次数据库快照。")
-            elif kind == "export":
-                self.operation.setText(f"本地导出完成：{data}（请勿上传课程数据明细）")
-        except Exception as exc:
-            self.operation.setText("显示结果失败：" + str(exc))
-        finally:
-            self.set_busy(False)
+    def task_result(self,kind,result):
+        if kind == "history":
+            self.show_history(*result)
+            self.history_data = result
+            self.operation.setText("历史查询完成 · 结果基于本次数据库快照")
+        elif kind == "forecast":
+            self.show_forecast(*result)
+            self.forecast_data = result
+            self.operation.setText("预测完成 · 测试期为回顾性评价")
+        elif kind == "export":
+            self.operation.setText("本地导出完成：" + result + "（请勿公开课程数据明细）")
+        self.refresh_view()
 
-    def job_failed(self, kind, message):
-        self.operation.setText(f"操作失败（保留上次成功结果）：{message}")
-        self.set_busy(False)
+    def task_error(self,kind,error):
+        self.operation.setText("操作失败：" + error)
+        self.refresh_view()
 
-    def show_history(self, history, corr, scope):
-        self.count.setText(f"数据库：{self.db}  |  共 {history['total']:,} 条")
-        start, end, metric = scope
-        stats = history["stats"].copy()
-        stats["metric"] = stats["metric"].map(lambda m: f"{NAMES[m]} ({UNITS[m]})")
-        display_table(self.stats, stats,
-                      ["参数", "记录数", "缺失数", "有效数", "均值", "标准差", "最小值", "最大值", "中位数"])
-        rec = history["rows"].sort_values("observed_at", ascending=False).head(500).copy()
-        rec["metric"] = rec["metric"].map(lambda m: f"{NAMES[m]} ({UNITS[m]})")
-        rec["quality_flag"] = rec["quality_flag"].map({"valid": "有效", "missing": "缺失"})
-        display_table(self.records, rec[["observed_at", "metric", "value", "quality_flag"]],
-                      ["观测时间", "参数", "数值", "质量"])
-        self.history_note.setText(
-            f"实际筛选：{start or '不限'} 至 {end or '不限'}；"
-            f"参数：{NAMES.get(metric, '全部')}；匹配 {len(history['rows']):,} 条记录。")
-        set_chart(self.history_chart, history_png(history["hourly"]))
+    def show_history(self,hist,corr,scope,bounds):
+        rows = hist["rows"]
+        valid = int(rows.value.notna().sum())
+        self.record_card.update_value(f"{hist['total']:,}","全库记录 · 点击查询刷新")
+        self.quality_card.update_value(f"{valid/len(rows):.2%}" if len(rows) else "—",
+                                       f"筛选 {len(rows):,} 条 · 缺失 {len(rows)-valid:,} 条")
+        if bounds is not None:
+            a,b = bounds
+            self.period_card.update_value(f"{a:%Y-%m-%d} — {b:%m-%d}",f"截至 {b:%H:%M:%S} · 源时钟")
+            if not self.initial_dates_set:
+                self.start_date.setDate(QDate(a.year,a.month,a.day))
+                self.end_date.setDate(QDate(b.year,b.month,b.day))
+                self.initial_dates_set = True
+        else:
+            self.period_card.update_value("—","数据库为空")
+        start,end,selected = scope
+        self.history_note.setText(f"实际查询：{start or '不限'} 至 {end or '不限'} · {NAMES.get(selected,'全部参数')} · {len(rows):,} 条")
+        stats = hist["stats"].copy()
+        stats["metric"] = stats["metric"].map(lambda m:f"{NAMES[m]} ({UNITS[m]})")
+        frame_table(self.stats,stats,["参数","记录数","缺失数","有效数","均值","标准差","最小值","最大值","中位数"],{0:165})
+        recent = rows.sort_values("observed_at",ascending=False).head(500).copy()
+        recent["metric"] = recent["metric"].map(lambda m:f"{NAMES[m]} ({UNITS[m]})")
+        recent["quality_flag"] = recent["quality_flag"].map({"valid":"有效","missing":"缺失"})
+        frame_table(self.records,recent[["observed_at","metric","value","quality_flag"]],
+                    ["观测时间","参数","数值","质量"],{0:205,1:170})
+        h = hist["hourly"]
+        x = dates_to_x(h.index)
+        for m,plot in self.history_plots.items():
+            plot.set_traces([trace(m.title(),x,h[m].to_numpy(dtype=float),COLORS[m])],True)
+        self.corr_note.setText(f"同日期范围完整案例 N={corr['n']:,} · 蓝为负相关，红为正相关")
         matrix = corr["corr"]
-        self.corr_note.setText(
-            f"实际筛选：{start or '不限'} 至 {end or '不限'}；"
-            f"三参数完整案例 N = {corr['n']:,}。颜色：蓝为负相关，红为正相关。")
-        model = self.corr_table.data_model
-        model.clear()
-        model.setColumnCount(4)
-        model.setHorizontalHeaderLabels(["参数"] + [NAMES[m] for m in METRICS])
-        for i, m in enumerate(METRICS):
-            items = [QStandardItem(NAMES[m])]
+        fill_table(self.corr_table,["参数"]+[NAMES[m] for m in METRICS],
+                   [[NAMES[m]]+[value_text(matrix.iloc[i,j]) for j in range(3)] for i,m in enumerate(METRICS)])
+        for i in range(3):
             for j in range(3):
-                r = matrix.iloc[i, j]
-                cell = QStandardItem(format_cell(r))
-                cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                if np.isfinite(r):
-                    strength = min(abs(float(r)), 1)
-                    target = (190, 65, 58) if r >= 0 else (50, 105, 180)
-                    rgb = [int(255 + strength*(v-255)) for v in target]
-                    cell.setBackground(QBrush(QColor(*rgb)))
-                    cell.setForeground(QBrush(QColor("white" if strength > .66 else "#172B4D")))
-                items.append(cell)
-            model.appendRow(items)
+                v = matrix.iloc[i,j]
+                if np.isfinite(v):
+                    target = (190,65,58) if v>=0 else (50,105,180)
+                    strength = min(abs(float(v)),1.)
+                    color = QColor(*[int(255+strength*(k-255)) for k in target])
+                    cell = self.corr_table.model().item(i,j+1)
+                    cell.setBackground(QBrush(color))
+                    cell.setForeground(QBrush(QColor("white" if strength>.66 else "#17344A")))
+                    cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         self.draw_scatter(corr=corr)
 
-    def draw_scatter(self, _index=None, corr=None):
+    def draw_scatter(self,_index=None,corr=None):
         if corr is None:
             if self.history_data is None:
                 return
             corr = self.history_data[1]
-        x, y = self.x_metric.currentData(), self.y_metric.currentData()
-        try:
-            set_chart(self.scatter, scatter_png(corr, x, y))
-        except Exception as exc:
-            # Let the full history refresh report a failure rather than
-            # overwriting it with a success message.
-            if self.busy:
-                raise
-            self.operation.setText("散点图显示失败：" + str(exc))
+        x,y = self.x_metric.currentData(),self.y_metric.currentData()
+        r = corr["corr"].loc[x,y]
+        canvas = self.scatter_plot.canvas
+        canvas.plot_title = f"{y.title()} ({UNITS[y]}) vs {x.title()}  |  r={value_text(r)}"
+        canvas.x_title = f"{x.title()} ({UNITS[x]})"
+        a = corr["aligned"]
+        self.scatter_plot.set_traces([trace(y.title(),a[x],a[y],COLORS[y],"scatter")],True)
 
-    def show_forecast(self, result, single):
-        meta, interval = result["meta"], result["interval"]
-        model = meta["selected"]
-        self.forecast_note.setText(
-            f"验证期选定：{model} | 最终拟合 N={meta['fit_n']} | "
-            f"可用/计划起点：验证 {meta['validation_origins']}、校准 {meta['calibration_origins']}、"
-            f"测试 {meta['test_origins']}。测试期已在 v0.5 观察过，本次为回顾性比较。")
-        headers = ["Model", "N", "Days", "MAE (°C)", "RMSE (°C)", "Bias (°C)"]
-        display_table(self.val_table, result["validation"], headers)
-        display_table(self.test_table, result["test_metrics"], headers)
-        display_table(self.single_table, single["metrics"], headers)
-        self.interval_note.setText(
-            f"名义 {interval['nominal']:.0%} 经验预测区间：校准 {interval['calibration_n']} 小时 / "
-            f"{interval['calibration_days']} 天；测试覆盖率 {interval['coverage']:.1%}；"
-            f"平均宽度 {interval['width']:.3f} °C。时间相关误差下不保证长期覆盖率。")
-        names = BASELINES + (model,)
-        set_chart(self.single_plot, forecast_png(single["predictions"],
-                  BASELINES + ("LinearAR",), "Rolling one-hour forecasts"))
-        set_chart(self.multi_plot, forecast_png(result["test"], names,
-                  "Daily fixed-origin 24-hour forecasts", True))
-        set_chart(self.horizon_plot, horizon_png(result["horizon_metrics"], names))
-        set_chart(self.future_plot, forecast_png(result["future"], names,
-                  "Next 24 hours after the last hourly bin", True))
-        self.future_note.setText(
-            f"起点 {meta['future_origin']}（源数据时钟）；"
-            + ("使用冻结模型及最后连续48小时观测值。" if meta["future_available"]
-               else "最近48小时存在缺失，不能生成可靠的初始特征。")
-            + " 这是历史数据快照之后的24小时推演，非实时天气预报。")
-        display_table(self.future_table, result["future"])
+    def show_forecast(self,result,single):
+        meta,interval = result["meta"],result["interval"]
+        selected = meta["selected"]
+        chosen = result["test_metrics"].loc[result["test_metrics"].Model==selected].iloc[0]
+        self.model_card.update_value(selected,f"拟合 N={meta['fit_n']:,}")
+        self.mae_card.update_value(f"{chosen.MAE:.4f} °C",f"RMSE {chosen.RMSE:.4f} °C")
+        self.coverage_card.update_value(f"{interval['coverage']:.1%}",f"宽度 {interval['width']:.3f} °C")
+        self.forecast_note.setText(f"选型仅使用验证期 · 可用/计划起点：验证 {meta['validation_origins']}，校准 {meta['calibration_origins']}，测试 {meta['test_origins']}。")
+        headers = ["Model","N","Days","MAE (°C)","RMSE (°C)","Bias (°C)"]
+        frame_table(self.val_table,result["validation"],headers,{0:185})
+        frame_table(self.test_table,result["test_metrics"],headers,{0:185})
+        frame_table(self.single_table,single["metrics"],headers,{0:185})
+        self.interval_note.setText(f"经验区间名义覆盖 {interval['nominal']:.0%}；校准 {interval['calibration_n']} 小时 / {interval['calibration_days']} 天；测试 N={interval['evaluation_n']}。时间相关误差下不保证长期覆盖率。")
+        names = BASELINES+(selected,)
+        self.single_plot.set_traces(forecast_traces(single["predictions"],BASELINES+("LinearAR",)),True)
+        self.multi_plot.set_traces(forecast_traces(result["test"],names,True),True)
+        h = result["horizon_metrics"]
+        self.horizon_plot.set_traces([trace(name,h.loc[h.Model==name,"Horizon"],h.loc[h.Model==name,"MAE"],MODEL_COLORS[name]) for name in names],True)
+        self.future_plot.set_traces(forecast_traces(result["future"],names,True),True)
+        self.future_note.setText(f"预测起点 {meta['future_origin']} · " +
+            ("使用冻结模型和最近连续48小时观测。" if meta["future_available"] else "最近48小时不完整，未生成预测。") +
+            " 非当前天气预报。")
+        frame_table(self.future_table,result["future"],widths={0:180})
 
-    def closeEvent(self, event):
+    def request_task_stop(self):
         self.initial_query.stop()
-        # Preserve MQTT cleanup. The default QWidget close handler accepts
-        # the event; do so explicitly rather than chaining virtual handlers.
-        Window.disconnect(self)
-        event.accept()
+        # A running NumPy/Pandas or export job finishes normally before close.
+        # Window.closeEvent defers shutdown rather than terminating a worker.
 
 
 if __name__ == "__main__":
