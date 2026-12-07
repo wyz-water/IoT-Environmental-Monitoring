@@ -1,0 +1,3 @@
+# Add the statistics dependency used by v0.6; keep the shared requirements unchanged.
+-r requirements.txt
+scipy>=1.11,<2

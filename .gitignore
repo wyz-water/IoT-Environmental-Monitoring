@@ -61,3 +61,5 @@ desktop.ini
 ~$*
 # Local version backups
 backup_v040/
+# Local experiment outputs
+/results/
