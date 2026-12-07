@@ -135,7 +135,7 @@ def main(argv=None):
         with log.open("w",encoding="utf-8",buffering=1) as f, redirect_stdout(f),redirect_stderr(f):
             faulthandler.enable(file=f,all_threads=True)
             try:
-                print(f"v1.0 role={role} frozen={bool(getattr(sys,'frozen',False))}",flush=True)
+                print(f"v1.0.2 role={role} frozen={bool(getattr(sys,'frozen',False))}",flush=True)
                 if a.smoke:
                     with tempfile.TemporaryDirectory(prefix="iot_release_smoke_") as temp:
                         try:

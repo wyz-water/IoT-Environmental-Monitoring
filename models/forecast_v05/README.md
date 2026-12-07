@@ -1,5 +1,7 @@
 # Forecast v0.5 — Residual Diagnostics
 
+> Historical diagnostic package. The current GUI uses `models/forecast_v07.py`; see [the current analysis design](../../docs/analysis_v07.md).
+
 This package adds a complete diagnostic stage after the existing temperature
 forecast experiment. It does not replace or modify `models/forecast.py`.
 
@@ -82,10 +84,9 @@ residual = prediction - actual
 Each model is evaluated on its own valid actual-prediction pairs. Missing
 predictions are not imputed.
 
-## 6. Integration and version control
+## 6. Reproduction and version control
 
-Copy the `models/forecast_v05/` directory into the existing repository.
-Keep the current `models/forecast.py` and its output unchanged.
+This package is already integrated into the repository. Generate the original rolling prediction CSV with `python -m models.forecast` if it is not available. Run the diagnostic entry above without replacing current analysis modules.
 
 Suggested commands:
 
@@ -96,6 +97,4 @@ git diff --cached --check
 git diff --cached --stat
 ```
 
-Do not commit generated figures or result CSV files unless the team explicitly
-wants experiment outputs tracked in Git. Follow the repository's existing
-`.gitignore` policy.
+Do not commit real course observations, generated result CSV files, or figures derived from private course data to the public repository. Store those artifacts locally or in the authorized course submission.

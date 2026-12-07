@@ -32,7 +32,7 @@ class Launcher(QMainWindow):
         body.setSpacing(9)
         body.addWidget(text_label("ENVIRONMENTAL MONITORING / CONTROL CENTRE","eyebrow"))
         body.addWidget(text_label("环境监测系统 · 统一启动器","heading"))
-        body.addWidget(text_label("v1.0 交付候选版 · 本机演示 / 已配置的局域网 Broker","subtitle"))
+        body.addWidget(text_label("v1.0.2 交付候选版 · 本机演示 / 已配置的局域网 Broker","subtitle"))
         try:
             cfg=load(root)
             startup_note=""

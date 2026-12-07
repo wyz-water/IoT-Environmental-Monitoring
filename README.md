@@ -1,117 +1,78 @@
 # IoT Environmental Monitoring
 
-**基于 MQTT 的区域环境监测与时间序列预测系统**
+**基于 MQTT 的区域环境监测、历史分析与温度预测系统**
 
-> 2026—2027 学年第一学期《物联网应用概论》课程项目  
-> 课程题目：某区域温度/湿度/气压数据发布订阅及分析处理系统  
-> 当前开发阶段：v0.8 三端交互界面与稳定性优化（待 Windows 集成验收）。v0.7.3 历史分析与预测功能已集成至 develop，分析端实机启动及历史统计已验证。
+2026—2027 学年第一学期《物联网应用概论》课程项目  
+课程题目：某区域温度/湿度/气压数据发布订阅及分析处理系统
 
+![Version](https://img.shields.io/badge/source-v1.0.2-167D86)
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![MQTT](https://img.shields.io/badge/MQTT-3.1.1-660066)
 ![Qt](https://img.shields.io/badge/GUI-PySide6-41CD52?logo=qt&logoColor=white)
 ![SQLite](https://img.shields.io/badge/Storage-SQLite-003B57?logo=sqlite&logoColor=white)
 
-[架构](#系统架构) · [运行](#快速开始) · [实验](#数据分析与预测) · [测试](#测试与验收) · [协作](#团队协作)
+> **版本状态（2026-12-07）**：v1.0.2 为源码维护版本，以已通过 Windows 构建及四个 EXE
+> 启动/退出专项测试的 v1.0.1 为基线。源码版曾完成 24,666 条课程观测的本机回放与存储数量核验。
+> v1.0.2 不改变预测算法、消息协议、数据库模式及现行三端界面。
+> 新版 EXE 尚待重新构建、完整业务回归、无 Python 环境与局域网跨主机验收。
+
+[快速开始](#快速开始) · [系统架构](#系统架构) · [实验](#数据分析与预测) ·
+[打包](#windows-可执行程序) · [验收](#测试与验收) · [文档](#技术文档)
 
 ## 项目概述
 
-以课程历史环境数据模拟传感器发布过程，构建发布端、MQTT Broker、实时订阅端、
-历史分析端四个独立逻辑终端。系统提供温度、相对湿度和气压监测、SQLite 持久化、
-描述性统计、参数相关性及温度时间序列预测。
+以课程历史环境观测模拟传感器数据发布，构建四个独立逻辑终端。
+支持温度、相对湿度及气压的 MQTT 通信、实时曲线、SQLite 持久化、
+历史查询、描述统计、参数相关性分析、温度时间序列预测及结果导出。
 
-| 模块 | 功能 |
+| 模块 | 实现功能 |
 |---|---|
-| Publisher | 数据文件解析、预览、回放控制、QoS 1 确认 |
-| Mosquitto Broker | MQTT 消息代理、主题订阅及转发 |
-| Subscriber | 独立订阅、最新观测值、实时曲线、日志 |
-| Analysis | 独立订阅、本地数据库、历史查询、统计、相关性、预测 |
-| Forecast | 训练/验证/校准/测试、单步及24小时预测、残差与区间评价 |
+| [Publisher](publisher/README.md) | 文件读取、预览、QoS 1 发布确认、暂停/恢复/停止 |
+| [Broker](broker/README.md) | Mosquitto 消息转发；本机测试配置及局域网认证工具 |
+| [Subscriber](subscriber/README.md) | 独立订阅、最近观测、三参数交互曲线及日志 |
+| [Analysis](analysis/README.md) | 独立订阅、SQLite、日期筛选、统计与相关性、预测和导出 |
+| [Forecast](models/README.md) | 单步比较、24 小时递归预测、残差诊断及经验区间 |
 
-v0.8 增加统一三端布局、数据概览、日期日历、曲线缩放/平移/悬停及后台任务管理。
-新增界面及运行机制需在目标机完成回归验收。原 v0.7.3 分析界面可独立回退运行。
-
-## 系统架构
-
-```mermaid
-flowchart LR
-    D["Historical observations"] --> P["Publisher GUI"]
-    P -->|"MQTT QoS 1"| B["Mosquitto Broker"]
-    B --> S["Subscriber GUI"]
-    B --> A["Analysis GUI"]
-    A --> DB[("SQLite")]
-    DB --> H["Historical queries & correlation"]
-    DB --> F["Temperature forecast"]
-    H --> O["Tables / charts / exports"]
-    F --> O
-```
-
-两个订阅客户端相互独立，不通过实时监测端转发。分析端离线可读取已有数据库。
-
-| Topic | 单位 |
-|---|---|
-| `iot/environment/temperature` | °C |
-| `iot/environment/humidity` | % RH |
-| `iot/environment/pressure` | hPa |
-
-使用 MQTT 3.1.1、QoS 1、`retain=false`，订阅过滤器 `iot/environment/#`。
-UTF-8 JSON 消息示例（合成数据）：
-
-```json
-{"metric":"temperature","observed_at":"2014-01-01T00:00:00","value":2.0,"quality_flag":"valid"}
-```
-
-缺失值使用 `null` 和 `missing`，不填零。源观测时间时区未知；接收时间以 UTC 记录。
-数据库唯一约束为 `(metric, observed_at)`，保留首次写入。Broker 的 PUBACK
-不等同于数据库写入确认；断线期间不保证补齐全部历史消息。
-
-## 技术栈与目录
-
-Python 3.11、Mosquitto、Paho MQTT、PySide6、SQLite、NumPy、Pandas、
-Matplotlib、SciPy。v0.8 界面图表采用 Qt QWidget/QPainter；Matplotlib
-用于导出，保留 PyQtGraph 与旧版运行兼容。依赖见 `requirements.txt`。
-
-```text
-broker/       # MQTT 服务配置
-publisher/    # 发布 CLI / GUI
-subscriber/   # 实时监测 CLI / GUI
-analysis/     # SQLite、历史分析 CLI / GUI
-common/       # 协议、数据解析、存储、公共 GUI 和运行层
-models/       # v0.5–v0.7 预测算法与诊断
-data/sample/  # 合成测试数据
-docs/         # 需求、设计、实验、部署与开发文档
-tests/        # 自动回归测试
-scripts/      # 部署、数据核验、GUI 诊断
-runtime/      # 本地数据库与日志（不公开）
-results/      # 实验输出（不公开）
-```
+统一启动器管理本机 Broker 和三个独立客户端进程，提供非秘密配置、
+环境检查及运行日志。客户端仍需分别建立 MQTT 连接。
 
 ## 快速开始
 
-以下为 Windows CMD 示例。先安装 Python 3.11、Git、Mosquitto。
+### 从源码运行
+
+Windows CMD，在仓库根目录执行。需要 Python 3.11、Git，
+Broker 主机另需安装 Eclipse Mosquitto 2.x。已有可用虚拟环境不必重建。
 
 ```cmd
 git clone https://github.com/wyz-water/IoT-Environmental-Monitoring.git
 cd IoT-Environmental-Monitoring
-git switch develop
 python -m venv .venv
 .venv\Scripts\activate.bat
 python -m pip install -r requirements.txt
 python -m pip check
+python -m release_v10.entry
 ```
 
-运行 v0.8 候选版需在包含 v0.8 源码的分支；合并前使用该功能分支。
-已有虚拟环境无需重建。课程授权数据放入 `data/raw/`，包含
-`temperature.txt`、`humidity.txt`、`pressure.txt`。
+也可双击 `run_launcher_v10.bat`。
 
-在四个独立终端中运行下列命令；三个 Python 终端需激活虚拟环境。
+1. 在启动器中保留 `127.0.0.1:1883`，如已有 Broker 则检查 TCP 而不重复启动。
+2. 首次测试可将工作目录设为未使用过的 `runtime/demo_v10`（若已存在测试数据库则改用新目录），数据目录设为 `data/sample/release_v10`，保存配置。
+3. 启动本机 Broker（若未运行），打开三个客户端。
+4. 先连接订阅端和分析端、等待订阅确认，再连接发布端、选择数据文件目录并回放。
+5. 回放后查询分析端数据库：合成样例预期 18 条，其中有效 16 条、缺失 2 条。
+6. 先正常关闭客户端，再停止由启动器创建的 Broker。
+
+正式课程数据应放在 `data/raw/`（三份 TXT 文件）。使用工作目录 `.` 对应原有
+`runtime/observations.db`；测试应选择新的独立工作目录，防止已有记录掩盖本次传输问题。
+合成样例不用于课程预测实验。切换目录前关闭已打开的客户端。
+
+### 独立运行
+
+可不使用启动器，在不同 CMD 终端运行：
 
 ```cmd
 mosquitto -c broker/mosquitto.local.conf -v
 ```
-
-若未加入 PATH，使用实际安装路径，例如 `"D:\Mosquitto\mosquitto.exe"`。
-本机配置使用 `127.0.0.1:1883`。已有 Broker 服务占用端口时，勿重复启动。
-局域网部署使用相应认证、监听及防火墙配置，不将匿名 Broker 暴露到公网。
 
 ```cmd
 python -m subscriber.gui
@@ -125,28 +86,67 @@ python -m analysis.gui
 python -m publisher.gui
 ```
 
-先连接两个订阅端、确认订阅就绪，再连接发布端并选择数据目录回放。
-离线历史分析无需启动 Broker 或重复回放。旧版分析回退：
+Mosquitto 未加入 PATH 时使用实际安装路径。直接运行三个 GUI 不自动加载启动器配置，
+需要在界面内填写 Broker 参数。分析端可在离线状态查询已有数据库。
+[操作与构建指南](docs/release_v10.md) 提供详细步骤和故障处理。
 
-```cmd
-python -m analysis.gui_v073
+## 系统架构
+
+```mermaid
+flowchart LR
+    D["Historical TXT"] --> P["Publisher"]
+    P -->|"MQTT / QoS 1"| B["Mosquitto"]
+    B --> S["Subscriber"]
+    B --> A["Analysis"]
+    A --> DB[("SQLite")]
+    DB --> H["Statistics / correlation"]
+    DB --> F["Temperature forecast"]
+    H --> O["Tables / charts / exports"]
+    F --> O
+    L["Launcher"] -.-> P
+    L -.-> S
+    L -.-> A
+    L -.-> B
 ```
+
+两个订阅者独立连接 Broker，不通过实时订阅端转发。消息主题和单位：
+
+| Topic | Unit |
+|---|---|
+| `iot/environment/temperature` | °C |
+| `iot/environment/humidity` | % RH |
+| `iot/environment/pressure` | hPa |
+
+MQTT 3.1.1，QoS 1，`retain=false`，订阅过滤器 `iot/environment/#`。
+现行应用层 JSON（合成示例）：
+
+```json
+{"metric":"temperature","observed_at":"2014-02-13T00:00:00","value":2.0,"quality_flag":"valid"}
+```
+
+缺失使用 `null` 和 `missing`。观测时间不自行赋予时区，接收时间按 UTC 记录。
+SQLite 以 `(metric, observed_at)` 为唯一键，首次写入优先。PUBACK 表示 Broker
+确认而非数据库确认；在线 QoS 1 不保证断线期间数据补齐。
+详见 [现行公共接口](docs/interface_v02.md) 和 [总体设计](docs/architecture.md)。
 
 ## 数据分析与预测
 
-课程数据既有审计范围：2014-02-13 00:00 至 2014-06-08 23:50，
-共 8,222 个不同时间戳、24,666 条参数记录。
+课程数据的既有审计范围：2014-02-13 00:00 至 2014-06-08 23:50，
+8,222 个不同时间戳，共 24,666 条参数记录。以下统计来自
+[原始数据审计报告](docs/data_audit_v02.md)，不是本次维护重新计算的实测结果。
 
 | Parameter | Records | Valid | Missing | Mean |
 |---|---:|---:|---:|---:|
 | Temperature (°C) | 8222 | 8207 | 15 | 9.0612 |
 | Humidity (% RH) | 8222 | 8207 | 15 | 71.1579 |
-| Pressure (hPa) | 8222 | 8203 | 19 | 1013.6381 |
+| Pressure (hPa) | 8222 | 8203 | 19 | 1013.64 |
 
-完整案例 Pearson 相关性（N=8203）：温度—湿度 -0.5328，
-温度—气压 0.0854，湿度—气压 -0.2748。未控制日周期与季节性，不推断因果。
+完整案例 Pearson 相关性（N=8203）：温度—湿度 −0.5328，温度—气压 0.0854，
+湿度—气压 −0.2748。未控制季节趋势或日周期，相关性不代表因果关系。
 
-v0.5 已完成的滚动单步实验（2014-05-24 至 2014-06-08，N=384）：
+### 滚动单小时预测
+
+v0.5 既有回顾性实验，测试期为 2014-05-24 至 2014-06-08，共 384 个有效评价点。
 
 | Model | MAE (°C) | RMSE (°C) |
 |---|---:|---:|
@@ -154,71 +154,119 @@ v0.5 已完成的滚动单步实验（2014-05-24 至 2014-06-08，N=384）：
 | SeasonalNaive_24h | 2.1966 | 2.7209 |
 | LinearAR | 0.5175 | 0.6558 |
 
-v0.7 增加固定起点24小时递归预测、独立验证与校准期、OLS/Ridge/日内周期候选模型，
-与滚动单步结果分开评价。测试期此前已被观察，因此属于回顾性评价。
-真实数据的24小时结果以实际运行报告为准，不预先宣称模型胜过基准。
+数值引用既有项目实验记录；单小时滚动结果不能视为固定起点 24 小时预测精度。
+
+### 固定起点 24 小时预测
+
+v0.7 使用温度小时均值。候选模型为 LinearAR、RidgeAR、RidgeARClock；
+Persistence 与 SeasonalNaive_24h 为比较基准。验证起点为 2014-05-03，
+校准起点为 2014-05-17，测试起点为 2014-05-24，测试结束（不含）为 2014-06-09。
+候选模型按验证 MAE 选型，随后用测试前的训练与验证数据重拟合，在校准期估计经验区间，
+测试期参数保持冻结。每个每日预测起点使用此前连续 48 个有效小时，
+不把当日真实温度输入递归过程。模型在共同有效评价点比较。
+
+真实课程数据的多步评价结果、选中模型及区间覆盖率，以实际导出报告为准。
+测试期曾在早期实验中使用，因此属于回顾性评价；经验区间不构成长期覆盖保证。
+“未来24小时”指最后观测小时后的24小时，并非当前天气预报。
 
 ```cmd
 python -m scripts.audit_v02
-python -m analysis.v07_cli
+python -m analysis.v07_cli --db runtime/observations.db
 ```
 
-预测任务使用 SQLite 小时均值，默认分界日期：
-验证 2014-05-03，校准 2014-05-17，测试 2014-05-24，测试结束（不含）2014-06-09。
-模型选型仅用验证期；区间以校准期误差估计，不能保证长期覆盖。
-未来预测指数据库最后观测小时后的24小时，不是当前天气预报。
-v0.8 GUI 导出位于 `results/analysis_v08/`，旧 CLI 结果仍在 `results/analysis_v07/`。
-详见 [v0.7 分析设计](docs/analysis_v07.md)。
+GUI 导出 `results/analysis_v08/`，离线 CLI 导出 `results/analysis_v07/`。
+详细方法见 [分析集成设计](docs/analysis_v07.md)。
+
+## Windows 可执行程序
+
+v1.0.1 已在 Windows x64、Python 3.11.6、PyInstaller 6.22.3 环境成功构建并发布；
+四个 EXE 启动/退出专项测试据项目验收反馈均通过。
+v1.0.2 修改源码后须重新构建并复测，不能直接将旧 EXE 标记为新版。
+
+```cmd
+python -m scripts.build_release_v10 --check
+python -m scripts.build_release_v10
+python -m scripts.smoke_release_v10
+```
+
+构建目录为 `dist/IoT-Environmental-Monitoring-v1.0/`，包含 `Launcher.exe`、
+`Publisher.exe`、`Subscriber.exe`、`Analysis.exe` 和共享 `_internal/`。
+复制时保留整个目录；已有发布目录会被保护，不会自动覆盖。
+如果需重构建，先关闭其中的程序，将旧目录整体另存保留。
+构建产物不含真实课程数据、运行数据库或密码。Mosquitto 需独立安装。
+构建暂存与故障恢复见 [发布手册](docs/release_v10.md)。
 
 ## 测试与验收
 
+默认离线测试不连接 Broker：
+
 ```cmd
-python -m unittest discover -s tests -p test_analysis_v07.py -v
-python -m unittest discover -s tests -p test_gui_v08_core.py -v
+python -m unittest discover -s tests -v
 python -X faulthandler -u -m scripts.smoke_gui_v08
+python -m scripts.smoke_release_v10 --source
 ```
 
-GUI 专项测试使用临时合成数据，各客户端进程独立运行，不接触课程数据库。
-需要核验三个窗口正常显示、交互、后台任务及退出，报告保存在 `runtime/gui_smoke_v08.txt`。
-正式数据库核验：
+GUI 专项测试使用临时数据；需在 Windows 实机运行。真实回放结束并关闭分析端后，
+对**独立测试数据库**执行以下逐条核验（路径按实际工作目录调整）：
 
 ```cmd
-python -m scripts.verify_storage --expect 24666
+python -m scripts.verify_lan_replay_v09 --db runtime/demo_v10/runtime/observations.db --data data/sample/release_v10
 ```
 
-| 阶段 | 当前证据 |
+| 证据 | 状态 |
 |---|---|
-| v0.3 基础链路 | 本机完整发布确认与数据库24,666条核验 |
-| v0.4.1 三端 GUI | 本机完整回放、实时曲线、基础历史统计 |
-| v0.5–v0.6 预测诊断 | 本地实验输出已生成 |
-| v0.7.3 分析集成 | 14项开发测试通过，Windows 启动及历史统计验证 |
-| v0.8 三端升级 | 候选开发版本；目标机完整 GUI、在线链路及退出待验收 |
-| v0.9 跨主机部署 | 待验收 |
-| v1.0 打包与交付 | 待完成 |
+| v0.8 源码版三端 GUI、完整本机回放及存储数量 | 已完成 |
+| v1.0.1 Windows EXE 构建与启动/退出专项测试 | 已完成 |
+| v1.0.2 源码回归 | 见 [维护记录](docs/maintenance_v102.md) |
+| v1.0.2 Windows EXE 重新构建及完整业务验收 | 待完成 |
+| 无 Python 环境运行、局域网认证与跨主机回放 | 待完成 |
 
-## 团队协作
+局域网部署使用 [v0.9 认证部署指南](docs/lan_deployment_v09.md)，默认 TCP 1884、
+指定 RFC1918 地址、角色 ACL；当前未使用 TLS，只适用于可信测试局域网，
+不将匿名或明文认证 Broker 暴露至公网。完整验收追踪见 [需求与验收](docs/requirements.md)。
 
-| 角色 | 分支 | 职责 |
+## 仓库结构与团队协作
+
+```text
+broker/       Mosquitto 本机配置
+publisher/    发布 CLI / GUI
+subscriber/   订阅 CLI / GUI
+analysis/     SQLite 查询、统计、预测、导出
+common/       公共协议、存储、数据读取、GUI 与运行层
+models/       预测模型及历次实验
+release_v10/  启动器、配置与课程交付模板
+assets/       软件图标
+config/       配置示例及版本说明
+data/sample/  合成测试数据
+scripts/      部署、构建、诊断与验收
+tests/        自动回归测试
+docs/         技术与开发文档
+```
+
+| 角色 | 长期分支 | 任务 |
 |---|---|---|
-| A 组长 | `feature/broker` | Broker、认证、局域网、公共接口、集成 |
-| B 发布端 | `feature/publisher` | 文件解析、回放、发布控制 |
-| C 订阅端 | `feature/subscriber` | 独立订阅、实时曲线、重连 |
-| D 分析端 | `feature/analysis` | 存储、查询、相关性、预测与评价 |
+| A 组长 | `feature/broker` | Broker、部署、认证、集成 |
+| B 发布端 | `feature/publisher` | 解析、发布与回放控制 |
+| C 订阅端 | `feature/subscriber` | 独立订阅、实时显示、重连 |
+| D 分析端 | `feature/analysis` | 存储、统计、相关性、预测 |
 
-日常功能分支通过 PR 进入 `develop`，稳定验收后发布到 `main`。
-跨模块 v0.8 候选版使用协调后的 `feature/gui-v08` 集成分支。
-开发前同步 `develop`；避免强推共享分支、提交未授权数据或覆盖组员未合并工作。
+`main` 为交付基线，`develop` 为集成分支。阶段性功能分支通过 PR 合并，
+保留 Git 提交历史；不强制推送，不覆盖组员未合并工作。课程个人信息及贡献说明
+在私有交付材料填写，不上传公开仓库。[协作规范](docs/contributing.md) · [配置文件说明](config/README.md)
 
 ## 技术文档
 
-- [课程需求](docs/requirements.md) · [总体架构](docs/architecture.md)
-- [MQTT 协议](docs/mqtt-protocol.md) · [公共接口](docs/interface_v02.md) · [部署](docs/mqtt_deployment.md)
-- [数据审计](docs/data_audit_v02.md) · [预测诊断 v0.6](docs/forecast_v06.md)
-- [分析集成 v0.7](docs/analysis_v07.md) · [三端界面 v0.8](docs/gui_v08.md)
-- [四人任务书](docs/team_tasks_v02.md) · [协作规范](docs/contributing.md)
+| 文档 | 内容 |
+|---|---|
+| [需求与验收](docs/requirements.md) | 需求、约束、验收证据及剩余工作 |
+| [总体设计](docs/architecture.md) | 四终端架构、消息、数据库、分析与发布 |
+| [公共接口](docs/interface_v02.md) | 现行业务协议与数据文件规则 |
+| [数据审计](docs/data_audit_v02.md) | 课程数据既有审计统计 |
+| [预测诊断](docs/forecast_v06.md) · [分析设计](docs/analysis_v07.md) | 历史实验和现行分析算法 |
+| [GUI 设计](docs/gui_v08.md) · [局域网](docs/lan_deployment_v09.md) | 运行机制、部署工具与安全边界 |
+| [发布与操作](docs/release_v10.md) | Windows 构建、启动器、恢复、验收 |
+| [依赖复现](docs/environment_v102.md) | 记录实际构建环境及依赖快照 |
+| [维护记录](docs/maintenance_v102.md) | 本次改动、验证范围及未决事项 |
 
-本仓库公开可见，不等同于授予第三方再分发许可。课程原始数据、数据库、实验明细、
-密码、学号与个人考核材料不得未经授权公开。正式课程交付材料另行整理。
-
----
-IoT Environmental Monitoring · Course Project · 2026–2027
+公开仓库不包含课程原始数据、运行数据库、实验明细、认证凭据或个人提交材料。
+软件源代码公开可见不等同于授权任意再分发；课程交付时还应遵守第三方运行依赖许可。

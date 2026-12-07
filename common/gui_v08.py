@@ -153,7 +153,7 @@ class Window(QMainWindow):
         heading.addWidget(text_label(title, "heading"))
         heading.addWidget(text_label(subtitle, "subtitle", True))
         top.addLayout(heading, 1)
-        top.addWidget(text_label("v0.8  ·  MQTT 3.1.1", "eyebrow"))
+        top.addWidget(text_label("环境监测  ·  MQTT 3.1.1", "eyebrow"))
         self.body.addLayout(top)
 
         frame, controls = panel()

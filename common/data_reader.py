@@ -22,17 +22,21 @@ def read_observations(path, metric):
                 continue
             try:
                 obj = json.loads(line, object_pairs_hook=unique_pairs)
+                if not isinstance(obj, dict) or not obj:
+                    raise ValueError("Expected nonempty JSON object")
                 for key, raw in obj.items():
                     dt = datetime.strptime(key, "%Y-%m-%dT%H:%M:%S")
                     key = dt.isoformat()
                     if key in records:
                         raise ValueError(f"Duplicate timestamp: {key}")
+                    if isinstance(raw, bool):
+                        raise ValueError("Boolean is not a measurement")
                     value = None if raw is None or str(raw).strip() == "" else float(raw)
                     if value is not None and not math.isfinite(value):
                         raise ValueError("Nonfinite value")
                     records[key] = {"metric": metric, "observed_at": key,
                                     "value": value, "quality_flag": "missing" if value is None else "valid"}
-            except (ValueError, TypeError, AttributeError) as exc:
+            except (ValueError, TypeError, AttributeError, OverflowError) as exc:
                 raise ValueError(f"{path}:{line_no}: {exc}") from exc
     return [records[k] for k in sorted(records)]
 

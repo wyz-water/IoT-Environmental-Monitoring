@@ -1,13 +1,16 @@
-# v0.4.0 GUI 基础框架
+# v0.4.0 GUI 基础框架（历史记录）
 
-在 develop 分支合并本包；保留原有 CLI。依赖 v0.2/v0.3 公共模块。
-在项目根目录激活 .venv，安装 PySide6、PyQtGraph（若 requirements.txt 已包含则无需重复安装）。
-分别运行 python -m publisher.gui、python -m subscriber.gui、python -m analysis.gui。
-Broker 继续运行。停止旧 CLI 分析端，避免同时写库。
-发布端选择 data/sample/mqtt_v03 或 data/raw 目录；先连接订阅端与分析端，再开始回放。
-注意：分析 GUI 默认写 runtime/observations.db。为避免合成数据污染正式数据库，正式数据库存在时仅用真实数据测试；样例测试可在独立仓库副本执行。
-分析端点击刷新查看统计与最近100条。已有完整数据时重复回放不增加记录数。
-订阅端曲线仅保留最近500条到达记录；历史时间按原始无时区时间显示。
-发布间隔为固定毫秒数。连接断开时可能丢失消息；没有断点续传。
-本包仅为基础框架，尚需本地 GUI 和网络验收。
-分工：组长维护 common/gui_v04.py 与部署；B 扩展 publisher/gui.py；C 扩展 subscriber/gui.py；D 扩展 analysis/gui.py（时间筛选、相关性、预测）。
+v0.4 首次建立三个 GUI 入口及共同的 Qt 窗口组件，保留原有 CLI。
+此阶段发布端支持文件选择、预览及回放控制；订阅端与分析端初步展示观测、
+统计与近期记录。原设计使用 PyQtGraph 进行绘图。
+后续 v0.7.3 完成历史分析与预测集成，v0.8 更换现行运行层及绘图实现，
+v0.9 优化实时监测布局，v1.0 系列新增启动器及可执行软件构建。
+
+当前 `publisher.gui`、`subscriber.gui`、`analysis.gui` 都已是后续实现，
+不能通过这些模块名直接重现 v0.4 原界面。
+`common/gui_v04.py` 为历史兼容模块，仍供 v0.7.3 分析端回退路径使用。
+如需研究 v0.4 原始界面及其缺陷，应通过 Git 历史取得相应源码，
+在隔离目录和环境中运行，不覆盖正式数据库。
+
+现行操作见 [发布手册](release_v10.md)，三端运行机制见 [GUI 设计](gui_v08.md)，
+气压显示历史问题见 [v0.4.1 说明](gui_v041.md)。

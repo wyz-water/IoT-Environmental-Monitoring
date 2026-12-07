@@ -1,4 +1,6 @@
-"""Isolate v0.7 Qt native crashes in separate processes; no real DB access.
+"""Legacy v0.7 diagnostic runner: combines the old shared Window with current GUI imports.
+
+No real DB access. Use smoke_gui_v08 for current three-client acceptance.
 
 From repository root: python -m scripts.diagnose_gui_v07
 Results: runtime/gui_diagnostics_v07.txt (local only).
@@ -78,9 +80,9 @@ def child(case):
                     mark("construct shared Window")
                     window = Window("IoT GUI diagnostic / " + case)
                 elif case == "subscriber-styled":
-                    mark("import legacy subscriber")
+                    mark("import current subscriber")
                     from subscriber.gui import Subscriber
-                    mark("construct legacy subscriber")
+                    mark("construct current subscriber")
                     window = Subscriber()
                 else:
                     mark("import analysis and synthetic fixture")
@@ -112,8 +114,8 @@ def child(case):
                     window.close()
                     mark("after window.close")
 
-            # The v0.7.2 initial history query starts at 120 ms.
-            # Both timers run in Qt's event loop; neither touches a real database.
+            # A bounded diagnostic observation window, not a guarantee that
+            # the current asynchronous history job has completed. Uses a synthetic DB.
             QTimer.singleShot(1800, close_normally)
             QTimer.singleShot(5000, app.quit)
             mark("before app.exec")

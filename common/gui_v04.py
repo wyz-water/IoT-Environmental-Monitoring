@@ -12,12 +12,12 @@ NAMES = {"temperature": "温度", "humidity": "湿度", "pressure": "气压"}
 UNITS = {"temperature": "℃", "humidity": "% RH", "pressure": "hPa"}
 
 def pressure_to_hpa(value):
-    """Normalize display-only pressure values to hPa; stored/published data are untouched."""
+    """Legacy display heuristic, retained for compatibility; not a unit conversion."""
     if value is None:
         return None
     value = float(value)
-    # Some earlier GUI builds plotted kPa while the project data contract is hPa.
-    # Atmospheric pressure near 1 is interpreted as kPa and converted for display.
+    # Historical display scaling only; an input near 1 does not establish its unit.
+    # Current clients display source values in hPa and do not call this helper.
     return value * 1000.0 if 0 < abs(value) < 10 else value
 
 STYLE = """

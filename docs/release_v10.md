@@ -1,33 +1,35 @@
-# v1.0 交付候选版：启动器与 Windows 可执行程序
+# Windows 可执行程序构建与操作手册（v1.0.2）
 
 ## 1. 版本定位
 
 以 v0.9.0 为前置版本。v1.0 增加统一启动器、外置配置、日志、应用图标、
 Windows x64 构建流程、可执行版启动测试及课程 Readme.txt 模板。
 原 MQTT 协议、SQLite 数据库、预测模型和三个 v0.8/v0.9 GUI 入口不变。
-本包是增量源码，不含已经编译完成的 EXE。Windows 实机构建、可执行版运行及
-跨主机认证验收仍需完成，不能据此声明课程项目全部通过最终验收。
+v1.0.1 已于 2026-12-07 在 Windows x64、Python 3.11.6、PyInstaller 6.22.3 环境完成构建与发布，
+四个 EXE 启动/退出专项测试据用户验收反馈均通过。v1.0.2 为源码维护版，
+不包含重新构建的 EXE；旧版实机证据不替代新版构建和业务复测。
+跨主机认证、无 Python 环境及完整可执行版业务验收仍待完成。
 
 ## 2. 更新和启动源码版
 
+本节及后续 Python 构建、测试、核验命令在**源码仓库**执行；仅分发的 onedir 目录不含完整源码和测试脚本。EXE 用户按第3节操作。
+
 关闭已有 GUI。在仓库根目录 Windows CMD，使用原 `.venv`。
-确认 v0.9 已提交、合并至 develop；若未合并先保留并完成该步骤。
-从干净的 develop 创建 `feature/release-v10`；解压更新包至仓库根目录。
-本包全部为新增文件，不覆盖根 README、requirements.txt、数据库或其他客户端代码。
+使用包含 v1.0.2 维护内容的源码。若由增量 ZIP 更新，先核对基线及工作区，
+再解压至仓库根目录。不覆盖原始数据、运行数据库、用户配置或已发布的软件目录。
 
 ```cmd
 git check-ignore runtime/app_v10.json
 python -m pip check
-python -m unittest discover -s tests -p test_release_v10.py -v
-python -m unittest discover -s tests -p test_publish_v101.py -v
+python -m unittest discover -s tests -v
 python -X faulthandler -u -m scripts.smoke_release_v10 --source
 ```
 
 第一条必须显示配置路径被忽略。若未忽略，先补齐 `/runtime/`、
 `/build/`、`/dist/`（Python 默认 gitignore 通常已有后两项）。
 所有运行配置、日志、数据库、构建结果及真实观测值均不提交公开仓库。
-v1.0 的15项离线测试、v1.0.1 的7项发布流程回归测试及 v0.7、v0.8、v0.9 各14项，共64项通过（开发环境）。
-其中构建产物测试使用模拟可执行文件，不能替代真正的 PyInstaller 构建与 Windows GUI 测试。
+全量离线回归结果见 [维护记录](maintenance_v102.md)。默认跳过需要 Broker 的集成测试；
+不把模拟构建、逻辑回归或合成数据测试视为真正的 Windows GUI 或 MQTT 网络验收。
 源码窗口测试成功后：
 
 ```cmd
@@ -73,7 +75,7 @@ python -m release_v10.entry
 
 包中 `data/sample/release_v10/` 含三参数各6条，共18条合成观测，
 其中温度和湿度各1条缺失。首次可执行版演示可把工作目录设置为
-`runtime/demo_v10`、原始数据目录设置为 `data/sample/release_v10`；
+`runtime/demo_v10`（已有测试库则另选新目录）、原始数据目录设置为 `data/sample/release_v10`；
 该目录与正式数据库隔离。先打开两读者并连接，再回放18条。
 测试结束关闭客户端和 Broker，恢复工作目录 `.` 与 `data/raw`。
 合成样例仅检查通信与存储，不足以开展课程预测实验。
@@ -88,7 +90,8 @@ Windows 64 位 Python 3.11 环境中构建。已有环境无需重建。
 python -m pip install "pyinstaller>=6,<7"
 ```
 
-执行：
+如只是维护文档，可暂时保留 v1.0.1 的已验收构建；v1.0.2 包含小幅解析修正，最终发布时必须重新构建，
+不能将旧 EXE 直接改名为新版。保存已有构建目录及 BUILD_INFO.json 后执行：
 
 ```cmd
 python -m scripts.build_release_v10 --check
@@ -117,6 +120,7 @@ dist/IoT-Environmental-Monitoring-v1.0/
 └── Readme.txt
 ```
 
+构建目录名称保留 v1.0 系列兼容路径；v1.0.2 新构建的 BUILD_INFO.json 版本字段为 `1.0.2-candidate`，启动器和启动日志显示对应版本。三个业务界面不再把内部 v0.8 运行层名称误作产品版本。
 采用 PyInstaller onedir 构建：四个命名入口是同一可执行镜像的副本，
 按自身 EXE 文件名选择角色，分别运行在独立进程中，共享 `_internal`。
 不要单独复制某个 EXE、重命名四个入口或删除共享依赖目录。
@@ -143,6 +147,8 @@ python -m scripts.build_release_v10 --publish-staged "build/release_v10_实际�
 失败时可独立重试，不会复制暂存目录中的运行数据库、凭据或原始数据。
 
 构建产物仅针对本次 Windows 架构，不能假定支持 macOS/Linux 或所有 Windows 版本。
+环境复现与依赖记录见 [环境说明](environment_v102.md)。恢复发布只能使用同一版本的已准备暂存构建，
+不将旧版暂存目录视为包含新源码的构建。
 
 构建工具只复制明确列出的图标、文档、配置模板、合成数据；
 不会复制仓库 `runtime/`、`results/`、真实课程数据、已有密码或完整 Git 工作区。
@@ -182,7 +188,7 @@ python -m scripts.smoke_release_v10
 另附完整源代码、需求与设计说明、部署操作手册、测试报告和课程要求的个人材料。
 课程材料目录使用组长信息 `学号_姓名_项目名称`，归档按教师要求。
 当前模板保留空白，不虚构人员身份或测试结论。
-本更新不自动将开发版发布到 main；验收通过后再统一修订根 README 并发布。
+源码维护与最终交付验收分别记录；不得把旧版验收状态套用到未重新构建的 v1.0.2。
 
 参考：
 - PyInstaller runtime information: https://pyinstaller.org/en/stable/runtime-information.html

@@ -1,17 +1,16 @@
-# v0.2.0 增量更新说明
+# v0.2.0 公共基础更新记录
 
-先切换 develop 并拉取最新代码。将压缩包内部目录合并到仓库根目录，
-不要删除 .git，不要覆盖已有 README、requirements.txt 或 .gitignore。
-若 common 下同名文件已有实现，先比较并保留必要的兼容接口。
-将原始三份 TXT 放入 data/raw（确认 git 忽略规则有效）。
-Python 3.11 建议环境；公共模块仅使用标准库，审计脚本另需 pandas。
+本文记录项目初期的数据解析、消息接口和 SQLite 存储设计阶段，不是当前版本的增量安装说明。
+这些公共模块已经集成到 v1.0.2 源码；发布端、订阅端、分析端、预测模型和统一启动器均已实现。
+
+现行接口见 [公共接口规范](interface_v02.md)，当前运行方法见 [发布手册](release_v10.md)。
+需要复现数据审计时，在仓库根目录使用已配置的虚拟环境，取得课程授权数据后执行：
 
 ```cmd
-python -m pip install pandas
 python -m unittest discover -s tests -p test_v02.py -v
 python -m scripts.audit_v02
-git status --short
 ```
 
-本版本是公共基础，不包含完整 GUI、实际 MQTT 网络客户端或最终预测模型。
-旧数据库若已存在，需另行检查 schema 兼容性，不自动迁移。
+`data/raw/` 中放置三份原始 TXT，确保 Git 忽略规则生效。
+数据审计结果只在本地保存。不要覆盖已有运行数据库；旧数据库的模式若不同，
+应另行检查，不假定程序支持任意历史 schema 的自动迁移。

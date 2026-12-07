@@ -1,85 +1,57 @@
 # Analysis v0.7.3：历史分析与预测集成
 
-## 1. 版本边界
+> 历史版本说明。算法仍用于现行分析端；GUI 操作以 [v1.0 发布手册](release_v10.md) 为准。`run_analysis_v07.bat` 在 v1.0.2 起明确启动 `analysis.gui_v073` 旧界面。
 
-基于 `feature/analysis` 的 `a0b8cf8` 开发基线。本增量包替换 `analysis/gui.py`；
-其他文件均为新增文件。保留 `common/gui_v04.py`、`common/storage.py`、
-`analysis/cli.py`、`models/forecast.py` 以及 v0.5/v0.6 的独立实验。
-不替换根目录 README、共享依赖文件或任何数据库。无原始课程数据或实验结果随包分发。
+## 1. 版本与历史设计
 
-v0.7.2 Windows 兼容性修订：分析端使用 Matplotlib Agg 生成 PNG、普通 Qt
-图像控件显示图表，表格采用 QTableView / QStandardItemModel，避免新版分析端的
-PyQtGraph 场景对象。分析查询、预测和导出改为 GUI 主线程同步执行，窗口初次
-查询在事件循环启动后触发。相应地，运行分析时可能短暂阻塞界面，图表不再支持
-PyQtGraph 的实时缩放及悬停，但保留日期筛选、散点图轴选择、PNG 导出及全部模型功能。
-这是兼容性规避方案，并不证明原生崩溃的具体根因；须在 Windows 实机验证启动及退出。
+v0.7.3 首次完整集成 SQLite 历史查询、统计、相关性、温度预测与导出。
+`analysis/v07_data.py`、`models/forecast_v07.py`、`analysis/v07_export.py`
+仍为现行分析端的核心模块。
 
-v0.7.3 根据 Windows 实机诊断修复已证实的 Qt 命名冲突：
-分析端原先的 `self.metric` 下拉框遮蔽了 `QPaintDevice.metric()` 虚方法，
-六处引用统一改为 `self.metric_combo`。新增静态命名冲突回归测试和
-GUI 绘图设备指标、参数筛选、窗口关闭阶段检查。
-分析端关闭时停止初始查询定时器、调用原有 MQTT 清理函数并显式接受关闭事件，
-避免额外的继承关闭回调；这属于预防性调整，关闭异常的确切根因尚未确定。
-保留 v0.7.2 的 Agg 图表与同步分析方式。本版本不修改公共 GUI、
-发布端或订阅端；旧订阅端关闭时的原生异常另行排查。
-Windows 启动、绘制及退出是否全部正常仍需实机验收。
+v0.7.2 为规避 Windows 原生窗口异常采用 Matplotlib Agg 图像、QTableView
+及同步分析方式。v0.7.3 实机诊断确认 `self.metric` 控件与 Qt 的
+`QPaintDevice.metric()` 虚方法重名，改为 `self.metric_combo`。
+这些是旧版本兼容修订；旧订阅端退出异常的确切根因未单独证实。
+v0.8 改用现行公共运行层、后台任务及 QWidget/QPainter 图表；
+v0.7.3 Agg 界面保留在 `analysis/gui_v073.py`，不再是默认入口。
 
-分析端仍独立订阅 MQTT，沿用公共连接组件和 `(metric, observed_at)` 去重约束。
-本版分析查询、相关性和预测都从 SQLite 的只读快照读取，不必依赖原始 TXT 文件。
-MQTT 在线存储与离线历史分析可以独立使用。数据库写入逻辑未改变。
-历史刷新为手动操作，不是收到每条 MQTT 消息便自动重算模型。
+分析端独立订阅 MQTT，以 `(metric, observed_at)` 去重；
+查询、相关性与预测从 SQLite 只读快照读取，历史刷新为手动操作。
+无需实时 Broker 或原始 TXT 即可对已有数据库进行离线分析。
 
-## 2. 安装与运行（Windows CMD）
+## 2. 当前运行与历史回退
 
-在 `D:\IoT-Environmental-Monitoring` 仓库根目录，使用已激活的 `.venv`。
-
-先确保工作区干净并在 `feature/analysis` 分支。将增量 ZIP 中的目录合并进仓库，
-只覆盖 `analysis/gui.py`。不要把 ZIP 顶层再创建为仓库子目录。
-
-现有环境已经具备 NumPy、Pandas、Matplotlib、PySide6、PyQtGraph 和 Paho MQTT，
-不必为了 v0.7 重装。需要复现 v0.6 的 SciPy 检验 p 值或从头部署时，可执行：
-
-```cmd
-python -m pip install -r requirements-v07.txt
-python -m pip check
-```
-
-核心自动测试（不需要 Broker、不使用课程数据）：
+Windows CMD，仓库根目录，使用已激活的 `.venv`。完整项目已经包含这些模块，
+无需重新解压历史增量或创建旧分支。依赖使用根目录 requirements.txt。
 
 ```cmd
 python -m unittest discover -s tests -p test_analysis_v07.py -v
-```
-
-Qt 实际窗口集成测试（使用临时合成数据库，不修改课程数据库）：
-
-```cmd
-python -X faulthandler -u -m scripts.smoke_analysis_v07
-echo %ERRORLEVEL%
-```
-
-预期出现 `GUI_SMOKE_OK` 且退出码为 `0`；无显示环境可加 `--offscreen`。
-
-真实数据库命令行复现实验：
-
-```cmd
+python -m analysis.gui
 python -m analysis.v07_cli
 ```
 
-GUI：
+现行 GUI 三端专项检查：
 
 ```cmd
-python -m analysis.gui
+python -X faulthandler -u -m scripts.smoke_gui_v08
 ```
 
-如仍打开旧分析端，请先关闭旧窗口。发布端、订阅端和 Broker 不需要重启；
-只做离线分析时不需要运行它们。程序默认读取 `runtime/observations.db`。
-若数据库为空，需按 v0.4.1 流程完成真实数据回放后再预测。
+旧版回退（确需复现 v0.7.3 时）：
+
+```cmd
+python -m analysis.gui_v073
+python -m scripts.smoke_analysis_v07
+```
+
+`run_analysis_v07.bat` 亦明确指向旧界面。旧版 GUI 专项测试使用临时合成数据库，
+预期 `GUI_SMOKE_OK` 及退出码 0。若使用课程真实数据库，避免与其他分析端同时回放写入，
+并确认默认路径 `runtime/observations.db` 对应实际工作目录。
 
 ## 3. 历史查询与相关性
 
 历史查询支持按自然日（两端均含）与参数筛选。日期留空表示无边界。
 描述性统计包括记录数、有效数、缺失数、均值、样本标准差、最小/最大和中位数。
-GUI 最近记录最多显示 500 条；导出为全部筛选结果。
+现行 GUI 最近记录最多显示 500 条；历史导出为全部筛选结果。
 小时曲线在各整点小时内对有效观测计算等权均值，不填补空小时。
 气压仍使用数据库的 hPa，不做按数量级猜测的转换。
 
@@ -87,8 +59,7 @@ GUI 最近记录最多显示 500 条；导出为全部筛选结果。
 Pearson 相关矩阵和散点图基于同一原始时间戳三个参数均有效的完整案例；
 应报告有效 N，不把相关性解释为因果关系。常数列/样本不足时显示 NA。
 
-完整课程数据库预期 24,666 条，完整案例 N=8,203（按 v0.2 审计报告）。
-历史统计与数据库完整性仍需在目标机核验。
+完整课程数据库预期 24,666 条，完整案例 N=8,203（按 v0.2 审计报告）。既有本机数量及统计验收已完成；新版独立真实回放仍需核验。
 
 ## 4. 温度预测实验设计
 
@@ -150,8 +121,8 @@ LinearAR 训练 N=2,128、MAE=0.5175 °C、RMSE=0.6558 °C（四舍五入）。
 
 ## 5. 导出与验收
 
-CLI 一次导出全部内容；GUI 分别点击「导出历史与相关性」和「导出预测报告」。
-文件写入本地 `results/analysis_v07/`，同名输出将被覆盖。
+CLI 一次导出全部内容；现行 GUI 提供历史及相关性、预测报告导出。
+现行 GUI 写入 `results/analysis_v08/`，v0.7 CLI 与回退 GUI 使用 `results/analysis_v07/`；同名输出可能被覆盖。
 其中包含真实观测及衍生预测，不应提交公开仓库。
 
 ```text
@@ -170,19 +141,10 @@ results/analysis_v07/
 6. 在线连接 Broker 后验证新增/重复消息的存储行为；正式数据库不要混入合成样例。
 7. 运行 `python -m scripts.verify_storage --expect 24666` 复核已有正式数据库。
 
-v0.7 尚未包含全系统跨主机验收、Broker 认证或最终可执行软件打包。
+Broker 认证工具与 Windows 构建已在后续版本实现；跨主机与新版 EXE 完整业务验收仍待完成。
 
-## 6. Git
+## 6. 与现行版本的关系
 
-本包保留根目录 README、公共接口及其他成员模块；
-README 中旧的合并状态将在 v0.7 真实实验通过后更新。
-核对 `.gitignore` 中 `/results/` 已生效后，显式添加本包源文件、说明和测试：
-
-```cmd
-git add analysis/gui.py analysis/v07_data.py analysis/v07_export.py analysis/v07_cli.py analysis/v07_charts.py models/forecast_v07.py docs/analysis_v07.md tests/test_analysis_v07.py scripts/smoke_analysis_v07.py requirements-v07.txt run_analysis_v07.bat
-git diff --cached --check
-git diff --cached --stat
-```
-
-验收通过后才 commit、push 至 `feature/analysis`，再由 PR 合并 `develop`。
-不上传结果数据，不将开发代码直接推到 `main`。
+本文件保留算法设计和兼容性历史，现行操作见 [发布手册](release_v10.md)，
+真实验收状态见 [需求追踪](requirements.md)。
+源码、测试及说明可公开；不提交真实课程数据、运行数据库和实验明细。

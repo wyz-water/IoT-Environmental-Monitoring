@@ -3,12 +3,12 @@ import os
 import threading
 import unittest
 from types import SimpleNamespace
-from common.mqtt_client import client_for, start
 from common.protocol_v02 import encode, decode
 
 @unittest.skipUnless(os.getenv("MQTT_INTEGRATION") == "1", "Requires running local broker")
 class LiveTest(unittest.TestCase):
     def test_roundtrip(self):
+        from common.mqtt_client import client_for, start
         a = SimpleNamespace(host="127.0.0.1", port=1883, username=None)
         sub, pub = client_for(a, "test-sub"), client_for(a, "test-pub")
         ready, connected, received = threading.Event(), threading.Event(), threading.Event()
