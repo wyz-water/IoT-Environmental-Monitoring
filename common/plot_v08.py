@@ -14,11 +14,12 @@ from common.plot_math_v08 import (
 
 
 class ChartCanvas(QWidget):
-    def __init__(self, title, time_axis=False, x_title=""):
+    def __init__(self, title, time_axis=False, x_title="", show_legend=True):
         super().__init__()
         self.plot_title = title
         self.time_axis = time_axis
         self.x_title = x_title
+        self.show_legend = show_legend
         self.traces = []
         self.domain = (0., 1.)
         self.view_x = self.domain
@@ -59,7 +60,10 @@ class ChartCanvas(QWidget):
         self.update()
 
     def plot_rect(self):
-        return QRectF(72, 44, max(1, self.width()-94), max(1, self.height()-83))
+        top = 44 if self.show_legend else 30
+        bottom = 39 if self.x_title else 27
+        return QRectF(72, top, max(1, self.width()-94),
+                      max(1, self.height()-top-bottom))
 
     def x_string(self, value, precise=False):
         if not self.time_axis:
@@ -96,16 +100,18 @@ class ChartCanvas(QWidget):
         p.setFont(QFont("Segoe UI", 8))
         p.setPen(QColor("#667D8F"))
         # Separate compact legend row.
-        lx = 12.
-        for t in self.traces:
-            p.setPen(QPen(QColor(t.color), 3))
-            p.drawLine(QPointF(lx, 32), QPointF(lx+11, 32))
-            p.setPen(QColor("#486378"))
-            p.drawText(QPointF(lx+15, 35), t.name)
-            lx += 23 + p.fontMetrics().horizontalAdvance(t.name)
+        if self.show_legend:
+            lx = 12.
+            for t in self.traces:
+                p.setPen(QPen(QColor(t.color), 3))
+                p.drawLine(QPointF(lx, 32), QPointF(lx+11, 32))
+                p.setPen(QColor("#486378"))
+                p.drawText(QPointF(lx+15, 35), t.name)
+                lx += 23 + p.fontMetrics().horizontalAdvance(t.name)
         p.setPen(QPen(QColor("#E6EDF2"), 1))
-        for i in range(5):
-            frac = i/4
+        tick_count = 5 if self.show_legend else 4
+        for i in range(tick_count):
+            frac = i/(tick_count-1)
             x = box.left()+frac*box.width()
             y = box.bottom()-frac*box.height()
             p.setPen(QPen(QColor("#E6EDF2"), 1))
@@ -225,27 +231,28 @@ class ChartCanvas(QWidget):
 
 
 class PlotPanel(QWidget):
-    def __init__(self, title, time_axis=False, x_title=""):
+    def __init__(self, title, time_axis=False, x_title="", compact=False):
         super().__init__()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0,0,0,0)
         layout.setSpacing(2)
-        tools = QHBoxLayout()
-        hint = QLabel("滚轮缩放 · 拖动平移 · 悬停读数")
-        hint.setObjectName("cardDetail")
-        tools.addWidget(hint,1)
-        self.canvas = ChartCanvas(title,time_axis,x_title)
-        for caption, action in [
-            ("放大",lambda: self.canvas.zoom_by(.65)),
-            ("缩小",lambda: self.canvas.zoom_by(1.5)),
-            ("复位",self.canvas.reset_view),
-        ]:
-            b = button(caption,"secondary")
-            b.setMinimumHeight(15)
-            b.setStyleSheet("padding:3px 9px;font-size:11px;")
-            b.clicked.connect(action)
-            tools.addWidget(b)
-        layout.addLayout(tools)
+        self.canvas = ChartCanvas(title,time_axis,x_title,show_legend=not compact)
+        if not compact:
+            tools = QHBoxLayout()
+            hint = QLabel("滚轮缩放 · 拖动平移 · 悬停读数")
+            hint.setObjectName("cardDetail")
+            tools.addWidget(hint,1)
+            for caption, action in [
+                ("放大",lambda: self.canvas.zoom_by(.65)),
+                ("缩小",lambda: self.canvas.zoom_by(1.5)),
+                ("复位",self.canvas.reset_view),
+            ]:
+                b = button(caption,"secondary")
+                b.setMinimumHeight(15)
+                b.setStyleSheet("padding:3px 9px;font-size:11px;")
+                b.clicked.connect(action)
+                tools.addWidget(b)
+            layout.addLayout(tools)
         layout.addWidget(self.canvas,1)
 
     def set_traces(self, traces, reset=False):
