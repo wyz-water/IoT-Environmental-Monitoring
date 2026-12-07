@@ -63,3 +63,5 @@ desktop.ini
 backup_v040/
 # Local experiment outputs
 /results/
+# Local update and submission archives
+*.zip
