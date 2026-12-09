@@ -1,0 +1,19 @@
+{
+  "demo": true,
+  "broker_host": "127.0.0.1",
+  "broker_port": 1883,
+  "demo_port": 18883,
+  "topics": [
+    { "topic": "iot/environment/+", "qos": 1 }
+  ],
+  "simulator": {
+    "mode": "synthetic",
+    "speed": 900,
+    "interval_ms": 2000
+  },
+  "allow_simulator": true,
+  "http_host": "127.0.0.1",
+  "http_port": 8788,
+  "max_points": 2000,
+  "no_browser": false
+}

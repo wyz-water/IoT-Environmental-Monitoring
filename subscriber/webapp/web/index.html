@@ -1,0 +1,183 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>区域环境监测 · 订阅端</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M4 17a8 8 0 0 1 16 0"/><path d="M7 17a5 5 0 0 1 10 0"/><circle cx="12" cy="17" r="1.4" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>区域环境监测 · 订阅端</h1>
+        <p>温度 / 湿度 / 气压 · MQTT 3.1.1 实时数据可视化</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="modeBadge" class="mode-badge">加载中</span>
+      <span id="connPill" class="conn-pill state-idle"><i></i><span id="connText">连接中…</span></span>
+      <button id="pauseBtn" class="btn ghost" type="button" title="暂停图表刷新，后台仍继续接收数据">暂停</button>
+      <a id="exportBtn" class="btn ghost" href="/api/export.csv" title="把当前缓存的数据导出为 CSV">导出 CSV</a>
+      <button id="clearBtn" class="btn ghost danger" type="button">清空</button>
+    </div>
+  </header>
+
+  <div id="simNotice" class="notice hidden">
+    <span class="notice-dot"></span>
+    <span id="simNoticeText">当前图表数据来自模拟发布器，仅用于联调演示。</span>
+  </div>
+
+  <main class="layout">
+    <section class="main-col">
+      <div id="kpiGrid" class="kpi-grid" aria-label="实时指标"></div>
+
+      <section class="card chart-card">
+        <div class="card-head chart-head">
+          <div>
+            <h2>实时趋势</h2>
+            <p class="card-sub" id="chartSub">等待数据</p>
+          </div>
+          <div class="chart-controls">
+            <div id="metricTabs" class="tabs" role="tablist" aria-label="选择指标"></div>
+            <div id="rangeTabs" class="range-tabs" role="group" aria-label="选择时间范围">
+              <button type="button" data-range="300">5 分钟</button>
+              <button type="button" data-range="900">15 分钟</button>
+              <button type="button" data-range="3600">1 小时</button>
+              <button type="button" data-range="0" class="active">全部</button>
+            </div>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chart" aria-label="指标趋势图"></canvas>
+          <div id="chartTooltip" class="chart-tooltip hidden"></div>
+          <div id="chartEmpty" class="chart-empty">等待数据…</div>
+        </div>
+        <div class="chart-foot" id="chartFoot"></div>
+      </section>
+
+      <section class="card log-card">
+        <div class="card-head">
+          <div>
+            <h2>消息流</h2>
+            <p class="card-sub">最近收到的 MQTT PUBLISH 报文（解析结果与异常）</p>
+          </div>
+          <span id="logCount" class="chip">0 条</span>
+        </div>
+        <div class="table-wrap">
+          <table class="log-table">
+            <thead>
+              <tr><th>时间</th><th>主题</th><th>数据</th><th>QoS</th><th>字节</th><th>状态</th></tr>
+            </thead>
+            <tbody id="logBody">
+              <tr class="log-empty"><td colspan="6">尚未收到消息</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <aside class="side-col">
+      <section class="card">
+        <div class="card-head">
+          <h2>连接状态</h2>
+          <span id="brokerStateChip" class="chip">-</span>
+        </div>
+        <dl class="kv">
+          <dt>Broker</dt><dd id="brokerAddr">-</dd>
+          <dt>Client ID</dt><dd id="clientId" class="mono">-</dd>
+          <dt>重连次数</dt><dd id="reconnects">0</dd>
+          <dt>状态说明</dt><dd id="brokerDetail" class="muted">-</dd>
+        </dl>
+        <div class="form-grid">
+          <label class="field">
+            <span>地址</span>
+            <input id="brokerHost" type="text" placeholder="127.0.0.1" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>端口</span>
+            <input id="brokerPort" type="number" min="1" max="65535" placeholder="1883">
+          </label>
+        </div>
+        <button id="reconnectBtn" class="btn primary block" type="button">重新连接</button>
+        <p id="demoHint" class="hint hidden">演示模式使用内置 Broker，地址/端口由程序决定；连接真实 Broker 请用 <code>--broker</code> 启动。</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>订阅管理</h2>
+          <span class="chip" id="subCount">0 个</span>
+        </div>
+        <ul id="subList" class="sub-list"></ul>
+        <div class="sub-form">
+          <input id="subTopic" type="text" placeholder="iot/environment/+" autocomplete="off" spellcheck="false">
+          <select id="subQos" title="QoS">
+            <option value="0">QoS 0</option>
+            <option value="1" selected>QoS 1</option>
+            <option value="2">QoS 2</option>
+          </select>
+          <button id="subAddBtn" class="btn primary" type="button">订阅</button>
+        </div>
+        <p class="hint">支持 <code>+</code> 单层与 <code>#</code> 多层通配符，例如 <code>iot/environment/+</code>。</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>模拟数据</h2>
+          <span id="simChip" class="chip">关闭</span>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>模式</span>
+            <select id="simMode">
+              <option value="off">关闭</option>
+              <option value="synthetic">合成实时数据</option>
+              <option value="replay">历史数据回放</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>回放倍速</span>
+            <input id="simSpeed" type="number" min="10" step="10" value="900">
+          </label>
+        </div>
+        <label class="field">
+          <span>合成发布间隔（毫秒）</span>
+          <input id="simInterval" type="number" min="200" max="60000" step="100" value="2000">
+        </label>
+        <button id="simApplyBtn" class="btn primary block" type="button">应用模拟设置</button>
+        <p id="simHint" class="hint">合成模式按小时规律生成温湿度气压；回放模式使用课程数据包中的 2014 年历史数据。</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>接收统计</h2>
+          <span id="uptimeChip" class="chip">0s</span>
+        </div>
+        <div class="stat-grid">
+          <div class="stat"><span>消息</span><b id="statMessages">0</b></div>
+          <div class="stat"><span>采样点</span><b id="statSamples">0</b></div>
+          <div class="stat"><span>解析错误</span><b id="statErrors">0</b></div>
+          <div class="stat"><span>速率</span><b id="statRate">0<small> 条/分</small></b></div>
+          <div class="stat"><span>流量</span><b id="statBytes">0<small> B</small></b></div>
+          <div class="stat"><span>已发送</span><b id="statSent">0<small> 条</small></b></div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <span>《物联网应用概论》期末项目 · 成员C：订阅端与实时可视化</span>
+    <span id="footerTime">-</span>
+  </footer>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
+
