@@ -29,7 +29,7 @@
 |---|---|
 | [Publisher](publisher/README.md) | 文件读取、预览、QoS 1 发布确认、暂停/恢复/停止 |
 | [Broker](broker/README.md) | Mosquitto 消息转发；本机测试配置及局域网认证工具 |
-| [Subscriber](subscriber/README.md) | 独立订阅、最近观测、三参数交互曲线及日志 |
+| [Subscriber](subscriber/README.md) | 独立订阅、最近观测、三参数交互曲线及日志；可选零依赖 Web 仪表盘 |
 | [Analysis](analysis/README.md) | 独立订阅、SQLite、日期筛选、统计与相关性、预测和导出 |
 | [Forecast](models/README.md) | 单步比较、24 小时递归预测、残差诊断及经验区间 |
 
@@ -90,6 +90,33 @@ Mosquitto 未加入 PATH 时使用实际安装路径。直接运行三个 GUI �
 需要在界面内填写 Broker 参数。分析端可在离线状态查询已有数据库。
 [操作与构建指南](docs/release_v10.md) 提供详细步骤和故障处理。
 
+### Web 仪表盘（可选）
+
+订阅端另有零第三方依赖的 Web 仪表盘，适合未安装 PySide6 的机器或浏览器投屏演示。
+它直接订阅 `iot/environment/#`，可与桌面端同时运行：
+
+```cmd
+rem 演示模式：内置 Broker + 合成数据，无需 Mosquitto
+python -m subscriber.webapp --demo
+
+rem 连接本机 Mosquitto
+python -m subscriber.webapp --broker 127.0.0.1 --broker-port 1883
+
+rem 回放本地历史数据（目录需含 temperature/humidity/pressure.txt）
+python -m subscriber.webapp --demo --sim replay --speed 900 --data-dir data\raw
+```
+
+默认访问 <http://127.0.0.1:8788>。演示模式会在页面顶部标注模拟数据；真实模式下不会自动启用
+模拟发布器。局域网演示可加 `--http-host 0.0.0.0`，但页面没有登录鉴权，不应暴露到公网。
+
+![Web 仪表盘](docs/screenshots/subscriber-web.png)
+
+缺失值按协议显示为“缺失”，不绘制为零：
+
+![缺失值显示](docs/screenshots/subscriber-web-missing.png)
+
+详细参数、HTTP 接口与测试说明见 [`subscriber/webapp/README.md`](subscriber/webapp/README.md)。
+
 ## 系统架构
 
 ```mermaid
@@ -109,7 +136,8 @@ flowchart LR
     L -.-> B
 ```
 
-两个订阅者独立连接 Broker，不通过实时订阅端转发。消息主题和单位：
+两个订阅者独立连接 Broker，不通过实时订阅端转发。订阅端除 PySide6 桌面界面外，还提供可选的
+零依赖 Web 仪表盘，同样直接订阅 Broker。消息主题和单位：
 
 | Topic | Unit |
 |---|---|
@@ -213,11 +241,18 @@ GUI 专项测试使用临时数据；需在 Windows 实机运行。真实回放�
 python -m scripts.verify_lan_replay_v09 --db runtime/demo_v10/runtime/observations.db --data data/sample/release_v10
 ```
 
+Web 仪表盘测试不依赖 paho-mqtt 与 PySide6：
+
+```cmd
+python -m unittest discover -s tests -p "test_subscriber_webapp_*.py" -v
+```
+
 | 证据 | 状态 |
 |---|---|
 | v0.8 源码版三端 GUI、完整本机回放及存储数量 | 已完成 |
 | v1.0.1 Windows EXE 构建与启动/退出专项测试 | 已完成 |
 | v1.0.2 源码回归 | 见 [维护记录](docs/maintenance_v102.md) |
+| 订阅端 Web 仪表盘协议、缺失值与演示链路 | 37 项测试通过；本地演示已验证 |
 | v1.0.2 Windows EXE 重新构建及完整业务验收 | 待完成 |
 | 无 Python 环境运行、局域网认证与跨主机回放 | 待完成 |
 
@@ -230,7 +265,7 @@ python -m scripts.verify_lan_replay_v09 --db runtime/demo_v10/runtime/observatio
 ```text
 broker/       Mosquitto 本机配置
 publisher/    发布 CLI / GUI
-subscriber/   订阅 CLI / GUI
+subscriber/   订阅 CLI / GUI；webapp/ 为可选 Web 仪表盘
 analysis/     SQLite 查询、统计、预测、导出
 common/       公共协议、存储、数据读取、GUI 与运行层
 models/       预测模型及历次实验
@@ -247,7 +282,7 @@ docs/         技术与开发文档
 |---|---|---|
 | A 组长 | `feature/broker` | Broker、部署、认证、集成 |
 | B 发布端 | `feature/publisher` | 解析、发布与回放控制 |
-| C 订阅端 | `feature/subscriber` | 独立订阅、实时显示、重连 |
+| C 订阅端 | `feature/subscriber` | 独立订阅、实时显示、重连；可选 Web 仪表盘 |
 | D 分析端 | `feature/analysis` | 存储、统计、相关性、预测 |
 
 `main` 为交付基线，`develop` 为集成分支。阶段性功能分支通过 PR 合并，

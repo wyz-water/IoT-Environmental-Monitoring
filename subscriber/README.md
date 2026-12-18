@@ -6,6 +6,7 @@
   全图复位、有限缓存、日志及清空显示。
 - `cli.py`：命令行显示已解码观测。
 - `common/runtime_v08.py`：连接状态、线程安全缓存与回调。
+- `webapp/`：可选的零依赖 Web 仪表盘，说明见 [webapp/README.md](webapp/README.md)。
 
 ```cmd
 python -m subscriber.gui
