@@ -35,6 +35,14 @@
 | `common/gui_v04.py`、`scripts/diagnose_gui_v07.py`、`requirements-v07.txt` | 校订旧辅助函数、诊断及依赖说明，不改变历史功能 |
 | `tests/test_maintenance_v102.py` | 新增8项数据边界、样例兼容与旧入口回归测试 |
 
+上表是 v1.0.2 维护时的记录。后续仓库整理已删除没有读取方的
+`requirements-v07.txt`（其 SciPy 约束由根 `requirements.txt` 完整覆盖）
+和早期 `config/config.example.json`，并新增一键安装入口。历史批处理包装
+`run_analysis_v07.bat`、`run_forecast_v05_diagnostics.bat` 与
+`run_forecast_v06.bat` 已清理；对应的旧 GUI、诊断和预测模块仍保留，
+继续通过各自的 `python -m` 命令调用。现行依赖说明以
+[环境说明](environment_v102.md) 和根 README 为准。
+
 版本目录仍沿用 `dist/IoT-Environmental-Monitoring-v1.0/`；
 不能将已验收的 v1.0.1 EXE 改名当作 v1.0.2。
 

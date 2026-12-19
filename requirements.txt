@@ -1,11 +1,15 @@
-# Compatible ranges; validate on target machines before a release lock file.
+# Compatible ranges for the complete source tree. These are not an exact lock;
+# record and review a final environment snapshot before a release build.
+
+# Desktop runtime and analysis
 paho-mqtt>=2.1,<3
 PySide6>=6.7,<7
 numpy>=1.26,<3
 pandas>=2.2,<3
-pyqtgraph>=0.13,<1
 matplotlib>=3.8,<4
+
+# Historical v0.6 residual diagnostics (scipy.stats.chi2)
 scipy>=1.11,<2
-statsmodels>=0.14,<1
-scikit-learn>=1.4,<2
+
+# Windows release builder
 pyinstaller>=6,<7

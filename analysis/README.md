@@ -24,5 +24,5 @@ GUI 导出目录为 `results/analysis_v08/`；离线 CLI 默认 `results/analysi
 数据库保留首次观测，缺失值存 NULL。预测需充分历史数据及合法时间分界，
 合成演示样例不能支持完整预测实验。不要用已有库作为新回放完整性的唯一证据。
 
-旧版回退：`python -m analysis.gui_v073` 或双击 `run_analysis_v07.bat`。
+旧版回退：`python -m analysis.gui_v073`。历史批处理包装脚本已清理，回退模块继续保留。
 详见 [分析设计](../docs/analysis_v07.md)、[总体设计](../docs/architecture.md)。

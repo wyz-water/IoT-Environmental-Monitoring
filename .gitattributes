@@ -1,0 +1,2 @@
+# Keep POSIX shell scripts parseable after a Windows checkout.
+*.sh text eol=lf

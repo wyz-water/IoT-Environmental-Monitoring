@@ -87,6 +87,25 @@ class ConfigTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(list(target.parent.iterdir()),[])
 
+    def test_start_verbose_is_opt_in(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder)/"lan_v09"
+            target.mkdir()
+            for name in ("mosquitto.conf", "passwords", "access.acl"):
+                (target/name).write_text("synthetic\n", encoding="ascii")
+            calls=[]
+            def fake_call(args,cwd):
+                calls.append((args,cwd))
+                return 0
+            with patch.object(lan_v09,"LAN_DIR",target), \
+                 patch.object(lan_v09,"executable",return_value="mosquitto"), \
+                 patch.object(lan_v09.subprocess,"call",side_effect=fake_call):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(lan_v09.start(),0)
+                    self.assertEqual(lan_v09.start(verbose=True),0)
+            self.assertEqual(calls[0],(["mosquitto","-c","mosquitto.conf"],target))
+            self.assertEqual(calls[1],(["mosquitto","-c","mosquitto.conf","-v"],target))
+
     def test_isolated_directory(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

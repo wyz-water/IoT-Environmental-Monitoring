@@ -1,6 +1,6 @@
 # v0.9：监测界面细节修订与局域网认证部署
 
-> 现行认证部署参考。工具已合入源码基线，离线模拟测试已通过；真实认证、ACL 负向测试及跨主机回放仍待验收。适用于当前已集成的 v1.0.2 源码，无需创建历史开发分支。
+> 现行认证部署参考。工具已合入源码基线，离线模拟测试已通过；2026-12-19 在单机隔离环境使用 Mosquitto 2.1.4 完成真实认证及 ACL 正反向实测，物理跨主机、防火墙与完整跨主机回放仍待验收。适用于当前已集成的 v1.0.2 源码，无需创建历史开发分支。
 
 ## 1. 版本范围与部署原则
 
@@ -74,6 +74,9 @@ python -m scripts.lan_v09 setup --bind 192.168.1.10 --mosquitto-dir "C:\Program 
 目录改名归档至 runtime 下，再使用实际新 IP 重新生成（原密码散列不公开）。
 生成的密码文件、ACL 和配置必须保留在一起。
 维护审查发现 setup 仍有一次暂存目录 rename；Windows 上可能出现迁移失败，目前没有复现证据。
+2026-12-19 在当前 Windows 主机以本机虚拟网卡地址和 Mosquitto 2.1.4 实测时，
+`setup` 完整生成密码散列、ACL 与配置并成功完成目录迁移；该结果不等同于所有
+Windows 文件系统或物理跨主机部署均已验收。
 若失败，保存脱敏错误日志并检查目标目录和文件占用；不关闭安全软件或覆盖既有密码。
 本次维护未改变认证配置生成机制。配置文件的相对路径依赖启动工作目录，
 请使用下方 `start` 命令启动，不要从其他目录直接执行 mosquitto 配置。
@@ -93,6 +96,16 @@ New-NetFirewallRule -DisplayName "IoT Course MQTT 1884" -Direction Inbound -Acti
 ```cmd
 python -m scripts.lan_v09 start
 ```
+
+默认仅输出配置中的连接、认证和警告级日志，适合正常回放与验收；不会逐条打印
+全部 PUBLISH/PUBACK。确需排查订阅、授权或转发细节时，临时使用包级追踪：
+
+```cmd
+python -m scripts.lan_v09 start --verbose --mosquitto-dir "C:\Program Files\mosquitto"
+```
+
+`--verbose` 会为每条 MQTT 报文写日志，完整课程数据回放时输出量很大，仅建议用于
+少量合成消息的短时诊断。
 
 如果 setup 时指定了安装目录，start 同样指定：
 
@@ -117,6 +130,9 @@ python -m scripts.lan_probe_v09 --host 192.168.1.10
 `iot/diagnostics/v09/<random>`，不会进入现有业务客户端的 `iot/environment/#`。
 成功输出 `LAN_PROBE_OK`，失败非零退出。它不检验所有 ACL 的负向写入限制：
 MQTT 3.1.1 的 PUBACK 不能单独证明消息已被授权转发。
+Mosquitto 2.1.4 实测还表明，未授权订阅在 SUBACK 中仍可能返回授予的 QoS，
+越权发布也可能先得到传输层回执；授权是否生效必须以 Broker 是否实际投递、
+ACL 是否丢弃消息为准，不能把 SUBACK 或客户端 PUBACK 单独当作授权证据。
 如无连接，可在 B 的 PowerShell 执行：
 
 ```powershell
@@ -182,7 +198,11 @@ Remove-NetFirewallRule -DisplayName "IoT Course MQTT 1884"
 
 建议保存本地报告：不同主机及角色（公开材料不要放真实账号密码或 IP）、
 GUI 截图、探测结果、逐条核验结果、正常退出与重连结果。
-v0.9 历史阶段42项离线测试已通过；v1.0.2 全量回归见 [维护记录](maintenance_v102.md)。真实跨主机、认证、ACL 负向验证尚未取得通过证据；模拟测试不能替代实机。
+v0.9 历史阶段42项离线测试已通过；v1.0.2 全量回归见 [维护记录](maintenance_v102.md)。
+2026-12-19 的 A 角色本机实测已验证真实认证、三主题转发、错误角色写入丢弃、
+publisher 读取隔离、`$SYS` 不泄漏及有界真实数据入库，脱敏摘要位于本地被忽略的
+`runtime/a_broker_acceptance/evidence/`。该环境使用本机虚拟网卡地址，不构成
+两台物理主机、Private 防火墙规则或完整课程数据 GUI 回放的验收证据。
 
 参考：
 - Eclipse Mosquitto, `mosquitto.conf(5)`:

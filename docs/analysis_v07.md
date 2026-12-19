@@ -1,6 +1,6 @@
 # Analysis v0.7.3：历史分析与预测集成
 
-> 历史版本说明。算法仍用于现行分析端；GUI 操作以 [v1.0 发布手册](release_v10.md) 为准。`run_analysis_v07.bat` 在 v1.0.2 起明确启动 `analysis.gui_v073` 旧界面。
+> 历史版本说明。算法仍用于现行分析端；GUI 操作以 [v1.0 发布手册](release_v10.md) 为准。旧界面保留为 `analysis.gui_v073` 模块入口，历史批处理包装脚本已清理。
 
 ## 1. 版本与历史设计
 
@@ -43,7 +43,7 @@ python -m analysis.gui_v073
 python -m scripts.smoke_analysis_v07
 ```
 
-`run_analysis_v07.bat` 亦明确指向旧界面。旧版 GUI 专项测试使用临时合成数据库，
+旧版 GUI 继续通过 `python -m analysis.gui_v073` 启动。旧版 GUI 专项测试使用临时合成数据库，
 预期 `GUI_SMOKE_OK` 及退出码 0。若使用课程真实数据库，避免与其他分析端同时回放写入，
 并确认默认路径 `runtime/observations.db` 对应实际工作目录。
 

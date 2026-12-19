@@ -1,4 +1,0 @@
-# Historical compatibility entry. SciPy is also declared in requirements.txt;
-# use the root requirements.txt for current installations.
--r requirements.txt
-scipy>=1.11,<2

@@ -112,7 +112,7 @@ def setup(host, port, directory=None):
     print("下一步：配置 Private/LocalSubnet 防火墙规则，再运行 start。")
 
 
-def start(directory=None):
+def start(directory=None, verbose=False):
     for name in ("mosquitto.conf", "passwords", "access.acl"):
         if not (LAN_DIR / name).is_file():
             raise FileNotFoundError(f"缺少 {name}，请先 setup")
@@ -120,7 +120,10 @@ def start(directory=None):
     print("Starting isolated LAN Broker (Ctrl+C to stop).", flush=True)
     print((LAN_DIR / "mosquitto.conf").read_text(encoding="ascii"), flush=True)
     # Relative file paths in the configuration are resolved in this working directory.
-    return subprocess.call([broker, "-c", "mosquitto.conf", "-v"], cwd=LAN_DIR)
+    command = [broker, "-c", "mosquitto.conf"]
+    if verbose:
+        command.append("-v")
+    return subprocess.call(command, cwd=LAN_DIR)
 
 
 def main():
@@ -132,12 +135,14 @@ def main():
     create.add_argument("--mosquitto-dir")
     launch = commands.add_parser("start")
     launch.add_argument("--mosquitto-dir")
+    launch.add_argument("--verbose", action="store_true",
+                        help="log every MQTT packet; intended only for short diagnostics")
     a = p.parse_args()
     try:
         if a.command == "setup":
             setup(a.bind, a.port, a.mosquitto_dir)
             return 0
-        return start(a.mosquitto_dir)
+        return start(a.mosquitto_dir, a.verbose)
     except KeyboardInterrupt:
         print("\nStopped.")
         return 130

@@ -38,14 +38,55 @@
 
 ## 快速开始
 
-### 从源码运行
+### 一键安装并启动源码版
 
-Windows CMD，在仓库根目录执行。需要 Python 3.11、Git，
-Broker 主机另需安装 Eclipse Mosquitto 2.x。已有可用虚拟环境不必重建。
+项目使用电脑上已有的 64 位 Python 3.10 或更新版本；官方 Windows 构建验收环境为
+Python 3.11.6，当前整理版本也已在 Python 3.12.8 上通过测试。安装器只使用已有
+Python，不会下载、安装、升级或卸载 Python，也不会调用系统安装器、winget，
+或修改系统 PATH、注册表和环境变量。Broker 主机另需 Eclipse Mosquitto 2.x；
+安装脚本只检测并提示，不自动安装该独立服务。
+
+Windows 首次使用可双击仓库根目录的 `install.bat`，按以下顺序复用环境：
+
+1. 项目已有 `.venv` 且能导入桌面运行所需的 paho-mqtt、PySide6、NumPy、pandas、
+   Matplotlib 时，直接判定为可运行；不调用 pip，不访问包索引，也不改动任何包。
+2. 项目没有 `.venv` 时检查电脑上已有的 Python。只要某个解释器已经带有上述可运行
+   依赖，就用它创建轻量的 `.venv`（`--system-site-packages --without-pip`）
+   以复用已安装的包，不下载或安装任何包，也不复制一份新的 Python。
+3. 没有可运行包时，才从电脑上已有的兼容 Python 中选一个创建项目 `.venv`，
+   升级其中的 pip，按 `requirements.txt` 联网安装缺失包，并执行 `pip check`
+   和导入自检。电脑上没有兼容 Python 时会明确报错并退出，绝不自动安装 Python。
+
+环境就绪后双击 `run_launcher_v10.bat` 即可启动统一启动器；以后运行不需要重新安装。
+
+也可在 PowerShell 中显式运行：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+```
+
+常用选项：`-Python <已有python.exe>` 指定优先检查的现有解释器；
+`-Recreate` 删除并重建项目 `.venv`（只重装 Python 包，仍不会安装 Python）；
+`-SkipPipUpgrade` 跳过 pip 自升级；`-IndexUrl <地址>` 在确实需要联网安装时
+指定 PyPI 镜像，例如：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1 -IndexUrl https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+Linux/macOS 可在仓库根目录执行 `sh scripts/setup.sh`，采用同样的“已有可运行
+环境直接复用、缺少包才安装”策略，并支持 `--recreate`、`--index-url` 和
+`--skip-pip-upgrade`。唯一需要联网下载的是第 3 种情况下缺失的第三方 Python 包；
+Mosquitto 与无 Python 环境的分发方式分别见下文。
+
+根目录只保留三个批处理入口：`install.bat` 安装/复用环境、
+`run_launcher_v10.bat` 启动现行程序、`build_release_v10.bat` 供维护者打包。
+旧分析界面与历史预测诊断仍保留对应 Python 模块，需要时按各自文档使用
+`python -m` 命令，不再保留额外批处理包装。
+
+手动安装方式如下，Windows CMD 在仓库根目录执行：
 
 ```cmd
-git clone https://github.com/wyz-water/IoT-Environmental-Monitoring.git
-cd IoT-Environmental-Monitoring
 python -m venv .venv
 .venv\Scripts\activate.bat
 python -m pip install -r requirements.txt
@@ -53,7 +94,7 @@ python -m pip check
 python -m release_v10.entry
 ```
 
-也可双击 `run_launcher_v10.bat`。
+手动安装可不激活虚拟环境，直接使用 `.venv\Scripts\python.exe` 执行后续命令。
 
 1. 在启动器中保留 `127.0.0.1:1883`，如已有 Broker 则检查 TCP 而不重复启动。
 2. 首次测试可将工作目录设为未使用过的 `runtime/demo_v10`（若已存在测试数据库则改用新目录），数据目录设为 `data/sample/release_v10`，保存配置。
@@ -238,7 +279,7 @@ release_v10/  启动器、配置与课程交付模板
 assets/       软件图标
 config/       配置示例及版本说明
 data/sample/  合成测试数据
-scripts/      部署、构建、诊断与验收
+scripts/      安装、部署、构建、诊断与验收
 tests/        自动回归测试
 docs/         技术与开发文档
 ```

@@ -63,12 +63,5 @@ class ReaderBoundaryTests(unittest.TestCase):
                 for row in rows:
                     self.assertEqual(decode(*encode(row)), row)
 
-class HistoricalEntryTests(unittest.TestCase):
-    def test_v07_batch_uses_legacy_gui(self):
-        text = (ROOT/"run_analysis_v07.bat").read_text(encoding="utf-8")
-        commands = [line.strip() for line in text.splitlines() if "-m analysis." in line]
-        self.assertEqual(len(commands), 2)
-        self.assertTrue(all(line.endswith("-m analysis.gui_v073") for line in commands))
-
 if __name__ == "__main__":
     unittest.main()
