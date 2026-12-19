@@ -14,13 +14,19 @@
 | 发布 | BUILD_OK |
 | 四 EXE 专项测试 | 据用户反馈全部通过 |
 
-完整安装包版本列表未随源码归档提供，不能由兼容范围推断精确版本。
-`requirements.txt` 是完整源码树的兼容范围清单，不是依赖锁文件。它只保留
-桌面运行、现行分析、历史 v0.6 统计诊断及发布构建实际使用的第三方包；
-未被源码调用的 pyqtgraph、statsmodels、scikit-learn 已移除。
-旧的 `requirements-v07.txt` 已清理，其 SciPy 约束早已包含在根清单中。
-早期 `config/config.example.json` 已清理；当前参考为
-`config/app_v10.example.json`，实际配置由启动器保存到 `runtime/app_v10.json`。
+完整安装包版本列表未随早期源码归档提供，不能由兼容范围推断精确版本。
+`requirements.txt` 是现行源码树的兼容范围清单，不是依赖锁文件。第三方包只保留：
+paho-mqtt、**PySide6-Essentials**、NumPy、pandas、Matplotlib 和发布工具 PyInstaller。
+PySide6-Essentials 是 Qt 官方精简分发，提供项目实际使用的 QtCore、QtGui、
+QtWidgets；不再安装带 Addons、WebEngine、Pdf 的完整 PySide6 元包。
+本轮实测 Qt 相关下载由约 257 MB 降至 82 MB，总大体积 wheel 下载减少约 212 MB；
+重建后的项目 `.venv` 约 429 MB，`pip check` 通过且现行 GUI/分析回归全部通过。
+
+仓库瘦身后，SciPy 随 v0.6 诊断包删除，pyqtgraph、statsmodels、scikit-learn
+没有调用方也不再声明。旧 `requirements-v07.txt`、早期
+`config/config.example.json` 已清理；当前参考为 `config/app_v10.example.json`，
+实际配置由启动器保存到 `runtime/app_v10.json`。删除清单和替代入口见
+[维护与瘦身记录](maintenance.md)。
 
 ## 2. 保存实际构建环境
 
@@ -60,9 +66,9 @@ Windows 可直接双击根目录 `install.bat`，或运行
 
 下载失败时可检查网络后通过 `-IndexUrl` 指定可用镜像；需要重建 Python 包环境时
 使用 `-Recreate`；`-Python` 可指定优先检查的现有解释器。Mosquitto 由脚本
-检测和提示，仍需按官方安装包单独安装。历史预测模块仍可直接通过
-`python -m models.forecast_v05.report`、`python -m models.forecast_v06.report`
-调用，旧分析界面使用 `python -m analysis.gui_v073`，均不再提供根目录批处理包装。
+检测和提示，仍需按官方安装包单独安装。现行预测只通过 `analysis.gui`、
+`analysis.v07_cli` 和 `models.forecast_v07` 提供；已删除的旧协议、
+旧分析界面及 v0.5/v0.6 独立诊断入口没有替代命令，也不再属于交付功能。
 
 也可手动用 Python 3.11 x64 安装 `requirements.txt`，然后执行离线回归、
 源码 GUI 专项、构建及 EXE 专项；若需要精确复现，再使用审查过的实际环境快照，

@@ -30,7 +30,7 @@ python -X faulthandler -u -m scripts.smoke_release_v10 --source
 第一条必须显示配置路径被忽略。若未忽略，先补齐 `/runtime/`、
 `/build/`、`/dist/`（Python 默认 gitignore 通常已有后两项）。
 所有运行配置、日志、数据库、构建结果及真实观测值均不提交公开仓库。
-全量离线回归结果见 [维护记录](maintenance_v102.md)。默认跳过需要 Broker 的集成测试；
+全量离线回归与仓库瘦身结果见 [维护记录](maintenance.md)。默认跳过需要 Broker 的集成测试；
 不把模拟构建、逻辑回归或合成数据测试视为真正的 Windows GUI 或 MQTT 网络验收。
 源码窗口测试成功后：
 

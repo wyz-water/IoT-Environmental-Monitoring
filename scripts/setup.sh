@@ -112,7 +112,7 @@ pip_install --prefer-binary -r requirements.txt
 echo "[setup] Checking installed package consistency..."
 .venv/bin/python -m pip check
 echo "[setup] Verifying imports..."
-.venv/bin/python -c "import paho.mqtt.client, PySide6, numpy, pandas, matplotlib, scipy, PyInstaller; print('IMPORTS_OK')"
+.venv/bin/python -c "from PySide6 import QtCore, QtGui, QtWidgets; import paho.mqtt.client, numpy, pandas, matplotlib, PyInstaller; print('IMPORTS_OK')"
 
 if command -v mosquitto >/dev/null 2>&1; then
     echo "[setup] Mosquitto found: $(command -v mosquitto)"

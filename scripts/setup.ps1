@@ -40,7 +40,7 @@ $VenvDir = Join-Path $Root ".venv"
 $VenvPython = Join-Path $VenvDir "Scripts\python.exe"
 $Requirements = Join-Path $Root "requirements.txt"
 $RuntimeProbe = "from PySide6 import QtCore, QtGui, QtWidgets; import paho.mqtt.client, numpy, pandas, matplotlib; print('RUNTIME_OK')"
-$FullProbe = "from PySide6 import QtCore, QtGui, QtWidgets; import paho.mqtt.client, numpy, pandas, matplotlib, scipy, PyInstaller; print('IMPORTS_OK')"
+$FullProbe = "from PySide6 import QtCore, QtGui, QtWidgets; import paho.mqtt.client, numpy, pandas, matplotlib, PyInstaller; print('IMPORTS_OK')"
 
 function Write-Step {
     param([Parameter(Mandatory = $true)][string]$Message)
@@ -296,7 +296,7 @@ try {
         Write-Step "Checking installed package consistency..."
         Invoke-Checked -Executable $VenvPython -Arguments @("-m", "pip", "check") -Description "pip check"
 
-        Write-Step "Verifying desktop, analysis, diagnostics, and release-builder imports..."
+        Write-Step "Verifying desktop, analysis, and release-builder imports..."
         Invoke-Checked -Executable $VenvPython -Arguments @("-c", $FullProbe) -Description "Import verification"
         $ReadyPython = $VenvPython
     }

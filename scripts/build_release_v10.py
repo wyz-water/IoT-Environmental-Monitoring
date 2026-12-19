@@ -26,13 +26,11 @@ REQUIRED_ASSETS=(
 )
 OPTIONAL_DOCS=(
     "docs/requirements.md","docs/architecture.md","docs/interface_v02.md",
-    "docs/mqtt_deployment.md","docs/analysis_v07.md","docs/gui_v08.md",
-    "docs/lan_deployment_v09.md",
-    "docs/environment_v102.md","docs/maintenance_v102.md",
-    "docs/mqtt-protocol.md","docs/forecast_v06.md","config/README.md",
+    "docs/lan_deployment_v09.md","docs/environment_v102.md",
+    "docs/maintenance.md","config/README.md",
 )
 MODULES=("PyInstaller","PySide6","numpy","pandas","matplotlib","paho")
-DISTRIBUTIONS=("pyinstaller","PySide6","shiboken6","numpy","pandas","matplotlib","paho-mqtt","scipy")
+DISTRIBUTIONS=("pyinstaller","PySide6-Essentials","shiboken6","numpy","pandas","matplotlib","paho-mqtt")
 
 
 def pyinstaller_command(root,stage,python=None):

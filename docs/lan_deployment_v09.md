@@ -198,7 +198,7 @@ Remove-NetFirewallRule -DisplayName "IoT Course MQTT 1884"
 
 建议保存本地报告：不同主机及角色（公开材料不要放真实账号密码或 IP）、
 GUI 截图、探测结果、逐条核验结果、正常退出与重连结果。
-v0.9 历史阶段42项离线测试已通过；v1.0.2 全量回归见 [维护记录](maintenance_v102.md)。
+v0.9 历史阶段42项离线测试已通过；当前回归与精简结果见 [维护记录](maintenance.md)。
 2026-12-19 的 A 角色本机实测已验证真实认证、三主题转发、错误角色写入丢弃、
 publisher 读取隔离、`$SYS` 不泄漏及有界真实数据入库，脱敏摘要位于本地被忽略的
 `runtime/a_broker_acceptance/evidence/`。该环境使用本机虚拟网卡地址，不构成

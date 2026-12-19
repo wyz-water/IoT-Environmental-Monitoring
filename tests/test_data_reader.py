@@ -50,11 +50,8 @@ class ReaderBoundaryTests(unittest.TestCase):
     def test_blank_lines_and_blank_file_policy_unchanged(self):
         self.assertEqual(self.read_value("\n \n"), [])
 
-    def test_existing_two_sample_datasets(self):
-        for path, total, missing in (
-            ("data/sample/mqtt_v03", 6, 3),
-            ("data/sample/release_v10", 18, 2),
-        ):
+    def test_current_sample_dataset(self):
+        for path, total, missing in (("data/sample/release_v10", 18, 2),):
             with self.subTest(path=path):
                 rows = read_dataset(ROOT / path)
                 self.assertEqual(len(rows), total)

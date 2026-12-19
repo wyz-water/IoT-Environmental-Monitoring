@@ -27,7 +27,8 @@
 5. 将经授权的三份 TXT 数据放入 data/raw，选择数据目录开始回放。
 6. 数据库及日志在 runtime，分析导出在 results；切换工作目录会使用另一套运行数据。
 7. 关闭客户端后再停止本启动器创建的 Broker。
-8. 其他部署、打包和验收步骤见 docs/release_v10.md、docs/lan_deployment_v09.md。
+8. 其他部署、打包和验收步骤见 docs/release_v10.md、docs/lan_deployment_v09.md；
+   历史文件移除与依赖精简见 docs/maintenance.md。
 
 三、验收情况（按真实结果填写）
 本机软件启动及运行：__________

@@ -1,7 +1,7 @@
 # 系统总体设计
 
-适用源码版本：v1.0.2；以 v1.0.1 Windows 交付候选版为基线。
-本说明描述现行代码，而非承诺尚未完成的跨主机或生产级可靠性验收。
+适用源码：v1.0.2 维护线。本说明只描述当前源码树仍保留、仍在维护的入口；
+历史文件删除与依赖精简记录见 [维护与瘦身记录](maintenance.md)。
 
 ## 1. 设计范围与逻辑架构
 
@@ -30,7 +30,7 @@ flowchart LR
 | Broker | `broker/mosquitto.local.conf`、`scripts.lan_v09` | 消息路由、订阅、局域网账户与 ACL |
 | Subscriber | `subscriber.gui`、`subscriber.cli`；`common.runtime_v08` | 独立接收、有限缓存、实时显示 |
 | Analysis | `analysis.gui`、`analysis.cli`；`common.storage`、`analysis.v07_data` | 独立接收、持久化、查询、统计与分析 |
-| Forecast | `models.forecast_v07`、历次诊断模块 | 滚动单步、固定起点多步、评价与区间 |
+| Forecast | `models.forecast_v07`、`analysis.v07_cli` | 滚动单步、固定起点多步、评价与区间 |
 | Launcher | `release_v10.entry`、`launcher`、`settings`、`processes` | 配置、环境检查、独立进程、日志 |
 | Build / tests | `scripts.build_release_v10`、`tests/` | Windows 构建、复制发布及验收 |
 
@@ -99,9 +99,10 @@ QoS 1 可能重复投递；PUBACK 不构成应用层持久化确认。
 
 订阅缓存每参数最多保留最近接收的 2000 个不同时间点；显示可选 200/500/1000/2000 点，
 按源时间排序。缓存内去重仅对尚未淘汰的时间戳有效；全量持久化由分析端负责。
-现行图表由 QWidget/QPainter 绘制，支持横轴缩放、拖动和悬停读数。
-v0.9 精简监测端重复工具栏、增加可滚动绘图区与日志展开/收起功能。
-旧 `analysis.gui_v073` 保留回退用途，依赖旧 GUI 及 Agg 图表模块。
+订阅端与分析端图表由 QWidget/QPainter 绘制，支持横轴缩放、拖动、悬停读数和
+缺失断点；分析端另可导出 Matplotlib Agg PNG。图形界面只使用
+`PySide6-Essentials` 的 QtCore/QtGui/QtWidgets，不依赖 Qt WebEngine、Pdf 或 Addons。
+旧版 `analysis.gui_v073`、`common.gui_v04` 与 Agg 界面图表已不再保留。
 
 ## 5. 数据分析与预测
 
@@ -113,12 +114,19 @@ v0.9 精简监测端重复工具栏、增加可滚动绘图区与日志展开/�
 - 24 小时固定起点实验按每日零点预测，以前 48 个连续有效小时为种子，递归输入自身预测。
   候选使用 lag1/2/24/48 与过去24小时均值；RidgeARClock 增加小时正余弦特征，
   Ridge 惩罚强度固定为 10（标准化特征，截距不惩罚）。
-- 验证期选型，校准期估计绝对误差分位数，测试期冻结模型；共同有效点报告 MAE、RMSE、Bias。
+- 默认分界：验证起点 2014-05-03、校准起点 2014-05-17、测试起点 2014-05-24、
+  测试结束（不含）2014-06-09；GUI/CLI 可显式传入其他合法日期。
+- 验证期仅按 MAE（RMSE、名称用于平局）选型；随后用测试前全部训练与验证数据重拟合，
+  在校准期以绝对误差阶统计量 `ceil((n+1)*(1-alpha))` 估计经验区间半宽，测试期冻结。
+  默认名义覆盖率 90%，共同有效点报告 MAE、RMSE、Bias，并给出分步长指标。
   缺少种子的日期整体跳过，缺少实际目标的点不评分。
 - 未来24小时从数据库最后观测小时的下一小时开始；种子不足时不输出。
   历史测试属于回顾性评价；经验区间不保证未来覆盖率。
 
-详细分界、输出及诊断见 [分析设计](analysis_v07.md) 和 [预测诊断](forecast_v06.md)。
+分析端 `analysis.v07_cli` 从只读数据库快照导出历史、相关性和预测三组本地文件；
+GUI 导出到 `results/analysis_v08/`，CLI 默认写入 `results/analysis_v07/`。
+早期 v0.5 残差报告、v0.6 独立诊断和旧预测脚本已删除；滚动单小时指标仍由
+`forecast_v07.one_step_experiment` 提供，不与 24 小时固定起点结果混用。
 
 ## 6. 部署、配置与发布
 
@@ -128,8 +136,10 @@ v0.9 精简监测端重复工具栏、增加可滚动绘图区与日志展开/�
 | 认证局域网 | 指定 RFC1918 IPv4:1884，三个角色账号 | 可信、隔离的跨主机测试 |
 
 局域网 ACL 区分发布与读取权限，另设合成探测命名空间。
-当前客户端未启用 TLS；不得向互联网开放。真实跨主机认证、消息转发及 ACL
-负向验证仍需实机进行，详见 [部署指南](lan_deployment_v09.md)。
+当前客户端未启用 TLS；不得向互联网开放。2026-12-19 已在本机隔离接口完成
+Mosquitto 2.1.4 的真实认证、越权发布丢弃、读取隔离和诊断命名空间测试；
+两台物理主机、Private 防火墙与完整跨主机 GUI 回放仍待验收，详见
+[部署指南](lan_deployment_v09.md)。
 
 启动器配置保存在应用根 `runtime/app_v10.json`，不保存密码。
 工作目录决定客户端数据库和结果输出位置。`data_dir` 相对应用根解析；

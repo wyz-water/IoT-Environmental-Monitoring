@@ -196,38 +196,6 @@ class ForecastV07Tests(unittest.TestCase):
 
 
 
-class ChartRenderingTests(unittest.TestCase):
-    def test_png_rendering(self):
-        from analysis.v07_charts import history_png, scatter_png, forecast_png, horizon_png
-        from io import BytesIO
-        from PIL import Image
-        with tempfile.TemporaryDirectory() as directory:
-            db = Path(directory) / "charts.db"
-            series = synthetic_series()
-            make_db(db, series)
-            frame = snapshot(db)
-            corr = correlation_bundle(frame)
-            r = experiment(series)
-            names = BASELINES + (r["meta"]["selected"],)
-            pictures = [
-                history_png(hourly(frame)),
-                history_png(history_bundle(frame, "2010-01-01", "2010-01-02")["hourly"]),
-                scatter_png(corr, "temperature", "humidity"),
-                scatter_png(correlation_bundle(frame, "2010-01-01", "2010-01-02"),
-                            "temperature", "pressure"),
-                forecast_png(r["test"], names, "Test", True),
-                forecast_png(r["future"], names, "Future", True),
-                forecast_png(r["future"].iloc[:0], names, "No forecast", True),
-                horizon_png(r["horizon_metrics"], names),
-            ]
-            for raw in pictures:
-                with Image.open(BytesIO(raw)) as image:
-                    self.assertEqual(image.format, "PNG")
-                    self.assertGreater(image.width, 800)
-                    self.assertGreater(image.height, 200)
-                    image.verify()
-
-
 class GuiNamingRegressionTests(unittest.TestCase):
     def test_analysis_does_not_shadow_qt_virtual_methods(self):
         """A static regression check that works without importing Qt."""
