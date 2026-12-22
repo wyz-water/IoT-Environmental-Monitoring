@@ -289,15 +289,15 @@ config/       配置示例及版本说明
 data/sample/  合成测试数据
 scripts/      安装、部署、构建与验收
 tests/        自动回归测试
-docs/         现行技术文档、ABCD 合并报告与界面截图
+docs/         现行技术文档、验收与个人总结报告、界面截图
 ```
 
 | 角色 | 长期分支 | 任务 |
 |---|---|---|
-| A 组长 | `feature/broker` | Broker、部署、认证、集成 |
-| B 发布端 | `feature/publisher` | 解析、发布与回放控制 |
-| C 订阅端 | `feature/subscriber` | 独立订阅、实时显示、重连 |
-| D 分析端 | `feature/analysis` | 存储、统计、相关性、预测 |
+| 梁皓诚（组长） | `feature/broker` | Broker、部署、认证、集成 |
+| 何轩越 | `feature/publisher` | 解析、发布与回放控制 |
+| 李佳桐 | `feature/subscriber` | 独立订阅、实时显示、重连 |
+| 王耀增 | `feature/analysis` | 存储、统计、相关性、预测 |
 
 `main` 为交付基线，`develop` 为集成分支。阶段性功能分支通过 PR 合并，
 保留 Git 提交历史；不强制推送，不覆盖组员未合并工作。课程个人信息及贡献说明
@@ -311,11 +311,11 @@ docs/         现行技术文档、ABCD 合并报告与界面截图
 | [需求与验收](docs/requirements.md) | 需求、约束、验收证据及剩余工作 |
 | [总体设计](docs/architecture.md) | 四终端架构、消息、数据库、GUI、现行分析与发布 |
 | [公共接口](docs/interface_v02.md) | 现行业务协议与数据文件规则 |
-| [局域网部署与 A 验收记录](docs/lan_deployment_v09.md) | 账号、ACL、探针、实测边界与联调 |
+| [局域网部署与梁皓诚验收记录](docs/lan_deployment_v09.md) | 账号、ACL、探针、实测边界与联调 |
 | [发布与操作](docs/release_v10.md) | Windows 构建、启动器、恢复、验收 |
 | [环境与依赖](docs/environment_v102.md) | 一键安装、精简依赖、构建环境复现 |
 | [维护与瘦身记录](docs/maintenance.md) | 历史文件删除/合并映射、验证结果及未决事项 |
-| [ABCD 验收与个人总结报告](docs/final_acceptance_report.md) | 四角色实现说明、实际验收、个人总结与 21 张截图索引 |
+| [验收与个人总结报告](docs/final_acceptance_report.md) | 四名成员对应的实现说明、实际验收、个人总结与 21 张截图索引 |
 
 公开仓库不包含课程原始数据、运行数据库、实验明细、认证凭据或个人提交材料。
 软件源代码公开可见不等同于授权任意再分发；课程交付时还应遵守第三方运行依赖许可。
