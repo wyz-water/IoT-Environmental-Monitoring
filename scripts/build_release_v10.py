@@ -27,7 +27,7 @@ REQUIRED_ASSETS=(
 OPTIONAL_DOCS=(
     "docs/requirements.md","docs/architecture.md","docs/interface_v02.md",
     "docs/lan_deployment_v09.md","docs/environment_v102.md",
-    "docs/maintenance.md","config/README.md",
+    "docs/maintenance.md","docs/final_acceptance_report.md","config/README.md",
 )
 MODULES=("PyInstaller","PySide6","numpy","pandas","matplotlib","paho")
 DISTRIBUTIONS=("pyinstaller","PySide6-Essentials","shiboken6","numpy","pandas","matplotlib","paho-mqtt")

@@ -9,8 +9,8 @@
 - 删除没有现行调用方的旧版本界面、协议试验、诊断实验和样例。
 - 将仍有价值的历史说明合并进现行文档，避免同一事实维护多份。
 - 精简依赖安装体积，同时把删除清单、替代入口和验证边界写清楚。
-- B 的 `docs/publisher_acceptance_report_B.md` 与
-  `docs/assets/publisher_acceptance_v102/` 原样保留，不纳入删除或合并。
+- B 的 `docs/assets/publisher_acceptance_v102/` 原始截图保留；A、B 分报告的有效内容
+  与新增 C、D 章节最终合并进 `docs/final_acceptance_report.md`。
 
 Git 历史仍保留旧文件以便追溯；瘦身减少当前工作树、后续检出和交付包的冗余。
 本轮前后对比：受控路径约 135 → 94 个（净减 41 个，30%），其中 `docs/*.md`
@@ -64,8 +64,9 @@ Markdown 约 2,294 → 1,623 行（减少 671 行，29%）。统计包含新增�
 | `requirements-v07.txt`、`config/config.example.json` | 更早已删除的无调用兼容别名/模板，不再恢复 |
 
 现行文档为：根 README、`requirements.md`、`architecture.md`、`interface_v02.md`、
-`environment_v102.md`、`lan_deployment_v09.md`、`release_v10.md`、本文件，以及
-B 单独维护且原样保留的 `publisher_acceptance_report_B.md` 和截图目录。
+`environment_v102.md`、`lan_deployment_v09.md`、`release_v10.md`、本文件、
+`final_acceptance_report.md`，以及两套界面截图目录。原 A/B 单角色 Markdown
+报告已合并到总报告，不再单独维护；其原始提交仍在 Git 历史中。
 
 ## 3. 依赖与安装瘦身
 
